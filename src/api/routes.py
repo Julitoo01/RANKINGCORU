@@ -1,9 +1,12 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import create_access_token, jwt_required as _jwt_required, get_jwt_identity
 from werkzeug.security import generate_password_hash, check_password_hash
+import os
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from sqlalchemy import or_
+import re
+import unicodedata
 
 from api.models import (
     db,
@@ -16,18 +19,24 @@ from api.models import (
     OpenMatch,
     OpenMatchPlayer,
     Notification,
+    SeasonRegistration,
+    MIN_MATCHES_TO_RANK,
+    SEASON_PRICE_CENTS,
 )
+from api.score import analyze_score, score_error_message
+from api.mailer import send_notification_email
+from api import payments
 
 api = Blueprint("api", __name__)
 
-# Horario local del club en Yeda (Arabia Saudí).
+# Los partidos se juegan en A Coruña: hora de España.
 # Todas las fechas de OpenMatch se guardan como fecha y hora locales.
-MATCH_TIMEZONE = ZoneInfo("Asia/Riyadh")
+MATCH_TIMEZONE = ZoneInfo("Europe/Madrid")
 MATCH_DURATION_MINUTES = 90
 
 
 def get_scheduled_match_start(match_date, match_time):
-    """Devuelve el inicio del partido con zona horaria de Yeda."""
+    """Devuelve el inicio del partido con la hora de España."""
     return datetime.combine(match_date, match_time).replace(tzinfo=MATCH_TIMEZONE)
 
 
@@ -92,6 +101,12 @@ def create_notification(user_id, title, message, notification_type, open_match_i
     )
 
     db.session.add(notification)
+
+    # Algunos avisos también se mandan por email (si está configurado).
+    send_notification_email(
+        User.query.get(user_id), title, message, notification_type
+    )
+
     return notification
 
 
@@ -123,18 +138,25 @@ def expire_old_open_matches():
     return expired_count
 
 
+def ranking_sort_key(player):
+    """
+    Primero los clasificados (con al menos MIN_MATCHES_TO_RANK partidos),
+    ordenados por % de victorias, victorias y partidos.
+    Después los incompletos, ordenados por partidos y victorias.
+    """
+    if player.is_ranked():
+        return (0, -player.win_percentage(), -player.wins, -player.matches_played)
+
+    return (1, -player.matches_played, -player.wins, 0)
+
+
+def sort_ranking(players):
+    return sorted(players, key=ranking_sort_key)
+
+
 def get_ranking_sorted_players():
     players = PlayerProfile.query.filter_by(status="approved").all()
-
-    return sorted(
-        players,
-        key=lambda player: (
-            player.win_percentage(),
-            player.wins,
-            player.matches_played,
-        ),
-        reverse=True,
-    )
+    return sort_ranking(players)
 
 
 def get_profile_ranking_index(profile_id):
@@ -216,15 +238,56 @@ def get_match_validation_team_ids(match):
     return []
 
 
+# Temporadas cuatrimestrales fijas: ene–abr, may–ago y sep–dic.
+SEASON_PERIODS = [(1, 4), (5, 8), (9, 12)]
+MONTHS_ES = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+]
+
+
+def make_season_period(year, start_month, end_month):
+    if end_month == 12:
+        end_date = datetime(year, 12, 31, 23, 59, 59)
+    else:
+        end_date = datetime(year, end_month + 1, 1) - timedelta(seconds=1)
+
+    return {
+        "start": datetime(year, start_month, 1),
+        "end": end_date,
+        "name": f"{MONTHS_ES[start_month - 1]}–{MONTHS_ES[end_month - 1]} {year}",
+    }
+
+
+def season_period_for(date_value):
+    for start_month, end_month in SEASON_PERIODS:
+        if start_month <= date_value.month <= end_month:
+            return make_season_period(date_value.year, start_month, end_month)
+
+
+def season_period_after(start_date):
+    if not start_date:
+        return season_period_for(get_local_match_now())
+
+    for index, (start_month, end_month) in enumerate(SEASON_PERIODS):
+        if start_month == start_date.month:
+            if index < len(SEASON_PERIODS) - 1:
+                return make_season_period(start_date.year, *SEASON_PERIODS[index + 1])
+            return make_season_period(start_date.year + 1, *SEASON_PERIODS[0])
+
+    return season_period_for(get_local_match_now())
+
+
 def get_or_create_active_season():
     active_season = Season.query.filter_by(is_active=True, is_closed=False).first()
-
     if active_season:
         return active_season
-
+    period = season_period_for(get_local_match_now())
     season = Season(
-        name="Temporada actual",
-        start_date=datetime.utcnow(),
+        name=period["name"],
+        start_date=period["start"],
+        end_date=period["end"],
+        price_cents=SEASON_PRICE_CENTS,
         is_active=True,
         is_closed=False,
     )
@@ -246,6 +309,74 @@ def assign_old_matches_to_active_season():
     db.session.commit()
 
     return active_season
+
+
+REGISTRATION_REQUIRED_MSG = (
+    "Para jugar esta temporada tienes que inscribirte. Hazlo desde tu perfil."
+)
+MANUAL_PAYMENT_INSTRUCTIONS = os.getenv(
+    "MANUAL_PAYMENT_INSTRUCTIONS",
+    "Haz un Bizum o una transferencia de 40 € con tu nickname en el concepto, "
+    "o paga en el club. El admin confirmará tu inscripción en cuanto lo reciba.",
+)
+PAYMENT_METHODS = ["card", "bizum", "cash", "transfer"]
+
+
+def get_registration(season_id, profile_id):
+    return SeasonRegistration.query.filter_by(
+        season_id=season_id, profile_id=profile_id
+    ).first()
+
+
+def get_paid_profile_ids(season_id):
+    registrations = SeasonRegistration.query.filter_by(
+        season_id=season_id, status="paid"
+    ).all()
+    return {registration.profile_id for registration in registrations}
+
+
+def is_registered(profile, season):
+    if not profile or not season:
+        return False
+    registration = get_registration(season.id, profile.id)
+    return bool(registration and registration.status == "paid")
+
+
+def mark_registration_paid(season, profile, method, amount_cents, marked_by_id=None):
+    registration = get_registration(season.id, profile.id)
+
+    if not registration:
+        registration = SeasonRegistration(season_id=season.id, profile_id=profile.id)
+        db.session.add(registration)
+
+    if registration.status != "paid":
+        registration.status = "paid"
+        registration.method = method
+        registration.amount_cents = amount_cents
+        registration.paid_at = datetime.utcnow()
+        registration.marked_paid_by_id = marked_by_id
+
+        create_notification(
+            user_id=profile.user_id,
+            title="Inscripción confirmada",
+            message=f"Ya estás inscrito en la temporada {season.name}. ¡A jugar!",
+            notification_type="registration_paid",
+        )
+
+    return registration
+
+
+def registration_payload(profile, season):
+    registration = get_registration(season.id, profile.id) if profile else None
+
+    return {
+        "season": season.serialize(),
+        "price_cents": season.price_cents,
+        "registration": registration.serialize() if registration else None,
+        "is_registered": bool(registration and registration.status == "paid"),
+        "card_enabled": payments.card_enabled(),
+        "manual_instructions": MANUAL_PAYMENT_INSTRUCTIONS,
+    }
 
 
 def recalculate_ranking_internal(season_id=None):
@@ -321,14 +452,13 @@ def create_season_snapshots(season):
 
     db.session.flush()
 
-    players = sorted(
-        PlayerProfile.query.filter_by(status="approved").all(),
-        key=lambda player: (
-            player.win_percentage(),
-            player.wins,
-            player.matches_played,
-        ),
-        reverse=True,
+    paid_ids = get_paid_profile_ids(season.id)
+    players = sort_ranking(
+        [
+            player
+            for player in PlayerProfile.query.filter_by(status="approved").all()
+            if player.id in paid_ids
+        ]
     )
 
     for index, player in enumerate(players, start=1):
@@ -353,6 +483,38 @@ def create_season_snapshots(season):
     db.session.commit()
 
 
+VALID_LEVELS = [
+    "Iniciación",
+    "Bronce",
+    "Plata",
+    "Oro",
+    "Diamante",
+    "No lo sé / quiero que me valoréis",
+]
+VALID_POSITIONS = ["Derecha", "Revés", "Ambas", "No lo sé"]
+
+
+def is_nickname_taken(nickname, except_user_id=None):
+    query = User.query.filter(db.func.lower(User.nickname) == nickname.lower())
+    if except_user_id:
+        query = query.filter(User.id != except_user_id)
+    return query.first() is not None
+
+
+def generate_nickname(name):
+    """Crea un nickname a partir del nombre: "José Luis" -> "joseluis", "joseluis2"..."""
+    base = unicodedata.normalize("NFKD", str(name or ""))
+    base = "".join(char for char in base if not unicodedata.combining(char))
+    base = re.sub(r"[^a-zA-Z0-9]+", "", base).lower()[:20] or "jugador"
+
+    candidate = base
+    counter = 2
+    while is_nickname_taken(candidate):
+        candidate = f"{base}{counter}"
+        counter += 1
+    return candidate
+
+
 # =========================
 # BASIC
 # =========================
@@ -370,15 +532,12 @@ def handle_hello():
 def register():
     data = request.get_json() or {}
 
+    # El registro solo pide lo básico; el resto se completa en el perfil.
     required_fields = [
         "name",
-        "last_name",
-        "nickname",
         "email",
         "password",
         "phone",
-        "level",
-        "position",
     ]
 
     for field in required_fields:
@@ -395,33 +554,34 @@ def register():
             {"msg": "Debes aceptar la Política de Privacidad para registrarte"}
         ), 400
 
+    if len(str(data.get("password"))) < 8:
+        return jsonify({"msg": "La contraseña debe tener al menos 8 caracteres"}), 400
+
     email = data.get("email").lower().strip()
-    nickname = data.get("nickname").strip()
+    nickname = (data.get("nickname") or "").strip()
 
     existing_email = User.query.filter_by(email=email).first()
-
     if existing_email:
         return jsonify({"msg": "Ya existe un usuario con este email"}), 400
 
-    existing_nickname = User.query.filter(
-        db.func.lower(User.nickname) == nickname.lower()
-    ).first()
-
-    if existing_nickname:
-        return jsonify(
-            {"msg": "Este nickname ya está en uso. Elige otro."}
-        ), 400
+    if nickname:
+        if is_nickname_taken(nickname):
+            return jsonify(
+                {"msg": "Este nickname ya está en uso. Elige otro."}
+            ), 400
+    else:
+        nickname = generate_nickname(data.get("name"))
 
     now = datetime.utcnow()
 
     user = User(
         name=data.get("name").strip(),
-        last_name=data.get("last_name").strip(),
+        last_name=(data.get("last_name") or "").strip(),
         nickname=nickname,
         email=email,
         password_hash=generate_password_hash(data.get("password")),
         phone=data.get("phone").strip(),
-        instagram=data.get("instagram", "").strip(),
+        instagram=(data.get("instagram") or "").strip(),
         is_admin=False,
         terms_accepted=True,
         terms_accepted_at=now,
@@ -434,8 +594,8 @@ def register():
 
     profile = PlayerProfile(
         user_id=user.id,
-        level=data.get("level"),
-        position=data.get("position"),
+        level=data.get("level") or "",
+        position=data.get("position") or "",
         status="pending",
         matches_played=0,
         wins=0,
@@ -496,6 +656,82 @@ def get_profile():
         return jsonify({"msg": "Usuario no encontrado"}), 404
 
     return jsonify(user.serialize()), 200
+
+
+@api.route("/profile", methods=["PUT"])
+@jwt_required
+def update_profile():
+    user = get_current_user()
+    if not user:
+        return jsonify({"msg": "Usuario no encontrado"}), 404
+
+    profile = user.profile
+    data = request.get_json() or {}
+
+    if "name" in data:
+        name = (data.get("name") or "").strip()
+        if not name:
+            return jsonify({"msg": "El nombre no puede estar vacío"}), 400
+        user.name = name
+
+    if "last_name" in data:
+        user.last_name = (data.get("last_name") or "").strip()
+
+    if "nickname" in data:
+        nickname = (data.get("nickname") or "").strip()
+        if not nickname:
+            return jsonify({"msg": "El nickname no puede estar vacío"}), 400
+        if len(nickname) > 30:
+            return jsonify(
+                {"msg": "El nickname no puede tener más de 30 caracteres"}
+            ), 400
+        if is_nickname_taken(nickname, except_user_id=user.id):
+            return jsonify({"msg": "Este nickname ya está en uso. Elige otro."}), 400
+        user.nickname = nickname
+
+    if "phone" in data:
+        phone = (data.get("phone") or "").strip()
+        if not phone:
+            return jsonify({"msg": "El teléfono no puede estar vacío"}), 400
+        user.phone = phone
+
+    if "email_notifications" in data:
+        user.email_notifications = bool(data.get("email_notifications"))
+
+    if "instagram" in data:
+        user.instagram = (data.get("instagram") or "").strip()
+
+    # Posición y nivel: el jugador los elige una vez; después los cambia el admin.
+    if profile and "position" in data:
+        position = data.get("position") or ""
+        if position != (profile.position or ""):
+            if profile.position:
+                return jsonify(
+                    {"msg": "Tu posición la cambia el administrador. Escríbele si debe cambiar."}
+                ), 403
+            if position and position not in VALID_POSITIONS:
+                return jsonify({"msg": "Posición no válida"}), 400
+            profile.position = position
+
+    if profile and "level" in data:
+        level = data.get("level") or ""
+        if level != (profile.level or ""):
+            if profile.status == "approved" and profile.level:
+                return jsonify(
+                    {"msg": "Tu nivel lo ajusta el administrador. Escríbele si crees que debe cambiar."}
+                ), 403
+            if level and level not in VALID_LEVELS:
+                return jsonify({"msg": "Nivel no válido"}), 400
+            profile.level = level
+
+    db.session.commit()
+
+    return jsonify(
+        {
+            "msg": "Perfil actualizado correctamente",
+            "user": user.serialize(),
+        }
+    ), 200
 
 
 @api.route("/profile/photo", methods=["PUT"])
@@ -574,28 +810,24 @@ def get_ranking():
 
         recalculate_ranking_internal(season.id)
 
+        ranking_season = season
     else:
-        active_season = get_or_create_active_season()
-        recalculate_ranking_internal(active_season.id)
+        ranking_season = get_or_create_active_season()
+        recalculate_ranking_internal(ranking_season.id)
+
+    # Solo salen en el ranking los jugadores inscritos (pagados) en la temporada.
+    paid_ids = get_paid_profile_ids(ranking_season.id)
 
     query = PlayerProfile.query.join(User)
-
     if level and level != "Todos":
         query = query.filter(PlayerProfile.level == level)
+    players = [
+        player
+        for player in query.filter(PlayerProfile.status == "approved").all()
+        if player.id in paid_ids
+    ]
 
-    players = query.filter(PlayerProfile.status == "approved").all()
-
-    sorted_players = sorted(
-        players,
-        key=lambda player: (
-            player.win_percentage(),
-            player.wins,
-            player.matches_played,
-        ),
-        reverse=True,
-    )
-
-    return jsonify([player.serialize() for player in sorted_players]), 200
+    return jsonify([player.serialize_public() for player in sort_ranking(players)]), 200
 
 
 @api.route("/players", methods=["GET"])
@@ -606,8 +838,67 @@ def get_players():
         .order_by(PlayerProfile.level.asc())
         .all()
     )
+    return jsonify([player.serialize_public() for player in players]), 200
 
-    return jsonify([player.serialize() for player in players]), 200
+
+@api.route("/players/<int:profile_id>", methods=["GET"])
+@jwt_required
+def get_player(profile_id):
+    """Perfil público de un jugador: datos, posición en su nivel y partidos de la temporada."""
+    player = PlayerProfile.query.get(profile_id)
+    if not player or player.status != "approved":
+        return jsonify({"msg": "Jugador no encontrado"}), 404
+
+    season = assign_old_matches_to_active_season()
+    recalculate_ranking_internal(season.id)
+
+    paid_ids = get_paid_profile_ids(season.id)
+    same_level = sort_ranking(
+        [
+            other
+            for other in PlayerProfile.query.filter_by(
+                status="approved", level=player.level
+            ).all()
+            if other.id in paid_ids and other.is_ranked()
+        ]
+    )
+
+    position = None
+    for index, other in enumerate(same_level, start=1):
+        if other.id == player.id:
+            position = index
+            break
+
+    matches = (
+        Match.query.filter(
+            Match.status == "confirmed",
+            Match.season_id == season.id,
+            or_(
+                Match.team_a_player_1_id == player.id,
+                Match.team_a_player_2_id == player.id,
+                Match.team_b_player_1_id == player.id,
+                Match.team_b_player_2_id == player.id,
+            ),
+        )
+        .order_by(Match.played_at.desc())
+        .all()
+    )
+
+    return jsonify(
+        {
+            "player": player.serialize_public(),
+            "season": season.serialize(),
+            "ranking": {
+                "position": position if player.is_ranked() else None,
+                "total": len(same_level),
+                "level": player.level,
+                "is_ranked": player.is_ranked(),
+                "matches_played": player.matches_played,
+                "min_matches_to_rank": MIN_MATCHES_TO_RANK,
+            },
+            "matches": [match.serialize() for match in matches],
+        }
+    ), 200
 
 
 # =========================
@@ -688,7 +979,7 @@ def create_match():
                     "Todavía no puedes subir el resultado. "
                     "La reserva termina el "
                     f"{match_end.strftime('%d/%m/%Y a las %H:%M')} "
-                    "(hora de Arabia Saudí)."
+                    "(hora de España)."
                 ),
                 "available_at": match_end.isoformat(),
             }), 400
@@ -700,7 +991,6 @@ def create_match():
         "team_b_player_1_id",
         "team_b_player_2_id",
         "score",
-        "winner_team",
     ]
 
     for field in required_fields:
@@ -742,7 +1032,10 @@ def create_match():
 
         if profile.status != "approved":
             return jsonify({"msg": "Todos los jugadores deben estar aprobados"}), 400
-
+        if not is_registered(profile, active_season):
+            return jsonify(
+                {"msg": "Los 4 jugadores tienen que estar inscritos en la temporada"}
+            ), 400
         players_by_id[player_id] = profile
 
     if open_match:
@@ -766,10 +1059,11 @@ def create_match():
                 {"msg": "El nivel no coincide con el partido abierto"}
             ), 400
 
-    winner_team = data.get("winner_team")
-
-    if winner_team not in ["A", "B"]:
-        return jsonify({"msg": "El ganador debe ser Equipo A o Equipo B"}), 400
+    # El ganador no se elige: se deduce del marcador (gana quien se lleva 2 sets).
+    score_result = analyze_score(data.get("score"))
+    if not score_result["ok"]:
+        return jsonify({"msg": score_error_message(score_result)}), 400
+    winner_team = score_result["winner"]
 
     if data.get("played_at"):
         try:
@@ -786,7 +1080,7 @@ def create_match():
         team_a_player_2_id=team_a_player_2_id,
         team_b_player_1_id=team_b_player_1_id,
         team_b_player_2_id=team_b_player_2_id,
-        score=data.get("score").strip(),
+        score=score_result["normalized"],
         winner_team=winner_team,
         club=data.get("club", "").strip(),
         played_at=played_at,
@@ -842,16 +1136,32 @@ def get_notifications():
     if not current_user:
         return jsonify({"msg": "Usuario no encontrado"}), 404
 
-    notifications = (
-        Notification.query.filter_by(
-            user_id=current_user.id,
-            is_read=False,
-        )
-        .order_by(Notification.created_at.desc())
-        .all()
-    )
+    query = Notification.query.filter_by(user_id=current_user.id)
+
+    # Por defecto solo las no leídas; con ?all=1 también el historial.
+    if request.args.get("all") != "1":
+        query = query.filter_by(is_read=False)
+
+    notifications = query.order_by(
+        Notification.created_at.desc(), Notification.id.desc()
+    ).all()
 
     return jsonify([notification.serialize() for notification in notifications]), 200
+
+
+@api.route("/notifications/read-all", methods=["PUT"])
+@jwt_required
+def mark_all_notifications_as_read():
+    current_user = get_current_user()
+    if not current_user:
+        return jsonify({"msg": "Usuario no encontrado"}), 404
+
+    updated = Notification.query.filter_by(
+        user_id=current_user.id, is_read=False
+    ).update({"is_read": True})
+    db.session.commit()
+
+    return jsonify({"msg": "Avisos marcados como leídos", "updated": updated}), 200
 
 
 @api.route("/notifications/<int:notification_id>/read", methods=["PUT"])
@@ -936,14 +1246,27 @@ def confirm_match(match_id):
 
     recalculate_ranking_internal(match.season_id)
 
-    if match.submitted_by and match.submitted_by.id != get_current_user().id:
+    # Aviso (y email) a los cuatro jugadores, menos al que acaba de confirmar.
+    place = f" en {match.club}" if match.club else ""
+    notified_users = set()
+    for player in [
+        match.team_a_player_1,
+        match.team_a_player_2,
+        match.team_b_player_1,
+        match.team_b_player_2,
+    ]:
+        if not player or not player.user_id:
+            continue
+        if player.user_id == current_profile.user_id or player.user_id in notified_users:
+            continue
+        notified_users.add(player.user_id)
         create_notification(
-            user_id=match.submitted_by.id,
+            user_id=player.user_id,
             title="Resultado confirmado",
-            message="Un rival ha validado el resultado. El ranking ya está actualizado.",
+            message=f"Resultado del partido{place}: {match.score}. El ranking ya está actualizado.",
             notification_type="match_validated",
         )
-        db.session.commit()
+    db.session.commit()
 
     return jsonify(
         {
@@ -1020,7 +1343,9 @@ def get_open_matches():
     if not current_user.is_admin:
         if not current_user.profile:
             return jsonify({"msg": "Perfil no encontrado"}), 404
-
+        # Sin inscripción pagada no se ven partidos.
+        if not is_registered(current_user.profile, get_or_create_active_season()):
+            return jsonify([]), 200
         query = query.filter(OpenMatch.level == current_user.profile.level)
 
     open_matches = query.order_by(
@@ -1123,6 +1448,11 @@ def join_open_match(open_match_id):
         return jsonify(
             {"msg": "Tu perfil debe estar aprobado para unirte a partidos"}
         ), 403
+
+    if not is_registered(current_profile, get_or_create_active_season()):
+        return jsonify(
+            {"msg": REGISTRATION_REQUIRED_MSG, "code": "registration_required"}
+        ), 402
 
     open_match = OpenMatch.query.get(open_match_id)
 
@@ -1406,7 +1736,13 @@ def admin_update_player(profile_id):
     if "status" in data:
         if data["status"] not in ["pending", "approved", "rejected"]:
             return jsonify({"msg": "Estado no válido"}), 400
-
+        new_level = data.get("level", profile.level)
+        if data["status"] == "approved" and (
+            not new_level or new_level == "No lo sé / quiero que me valoréis"
+        ):
+            return jsonify(
+                {"msg": "Asigna un nivel al jugador antes de aprobarlo"}
+            ), 400
         profile.status = data["status"]
 
     if "level" in data:
@@ -1514,6 +1850,8 @@ def admin_delete_player(profile_id):
     for match in related_matches:
         db.session.delete(match)
 
+    SeasonRegistration.query.filter_by(profile_id=profile.id).delete()
+
     if user:
         db.session.delete(user)
     else:
@@ -1608,10 +1946,8 @@ def admin_create_season():
 
     data = request.get_json() or {}
 
-    name = data.get("name", "").strip()
-
-    if not name:
-        return jsonify({"msg": "El nombre de la temporada es obligatorio"}), 400
+    period = season_period_for(get_local_match_now())
+    name = (data.get("name") or "").strip() or period["name"]
 
     active_season = Season.query.filter_by(is_active=True, is_closed=False).first()
 
@@ -1624,7 +1960,9 @@ def admin_create_season():
 
     season = Season(
         name=name,
-        start_date=datetime.utcnow(),
+        start_date=period["start"],
+        end_date=period["end"],
+        price_cents=SEASON_PRICE_CENTS,
         is_active=True,
         is_closed=False,
     )
@@ -1650,12 +1988,10 @@ def admin_close_current_season():
 
     data = request.get_json() or {}
 
-    next_season_name = data.get("next_season_name", "").strip()
-
-    if not next_season_name:
-        return jsonify({"msg": "El nombre de la nueva temporada es obligatorio"}), 400
-
     active_season = assign_old_matches_to_active_season()
+
+    next_period = season_period_after(active_season.start_date)
+    next_season_name = (data.get("next_season_name") or "").strip() or next_period["name"]
 
     recalculate_ranking_internal(active_season.id)
 
@@ -1663,12 +1999,14 @@ def admin_close_current_season():
 
     active_season.is_active = False
     active_season.is_closed = True
-    active_season.end_date = datetime.utcnow()
+    active_season.end_date = active_season.end_date or datetime.utcnow()
     active_season.closed_at = datetime.utcnow()
 
     new_season = Season(
         name=next_season_name,
-        start_date=datetime.utcnow(),
+        start_date=next_period["start"],
+        end_date=next_period["end"],
+        price_cents=SEASON_PRICE_CENTS,
         is_active=True,
         is_closed=False,
     )
@@ -1685,3 +2023,217 @@ def admin_close_current_season():
             "new_season": new_season.serialize(),
         }
     ), 200
+
+
+# =========================
+# INSCRIPCIÓN A LA TEMPORADA
+# =========================
+
+@api.route("/registration", methods=["GET"])
+@jwt_required
+def get_my_registration():
+    profile = get_current_profile()
+    season = assign_old_matches_to_active_season()
+    return jsonify(registration_payload(profile, season)), 200
+
+
+@api.route("/registration/manual", methods=["POST"])
+@jwt_required
+def register_manual_payment():
+    """El jugador se apunta y paga por Bizum, transferencia o en mano. El admin lo confirma."""
+    profile = get_current_profile()
+    if not profile:
+        return jsonify({"msg": "Perfil no encontrado"}), 404
+    if profile.status != "approved":
+        return jsonify({"msg": "Tu perfil todavía no está aprobado"}), 403
+
+    season = assign_old_matches_to_active_season()
+    registration = get_registration(season.id, profile.id)
+
+    if registration and registration.status == "paid":
+        return jsonify({"msg": "Ya estás inscrito en esta temporada"}), 400
+
+    if not registration:
+        registration = SeasonRegistration(
+            season_id=season.id,
+            profile_id=profile.id,
+            status="pending",
+            amount_cents=season.price_cents,
+        )
+        db.session.add(registration)
+
+    method = (request.get_json() or {}).get("method")
+    registration.method = method if method in ["bizum", "cash", "transfer"] else None
+    db.session.commit()
+
+    return jsonify(
+        {
+            "msg": "Apuntado. Tu inscripción se activará cuando el admin confirme el pago.",
+            **registration_payload(profile, season),
+        }
+    ), 200
+
+
+@api.route("/registration/checkout", methods=["POST"])
+@jwt_required
+def create_registration_checkout():
+    """Crea el pago con tarjeta en Stripe y devuelve la URL a la que ir."""
+    user = get_current_user()
+    profile = user.profile if user else None
+    if not profile:
+        return jsonify({"msg": "Perfil no encontrado"}), 404
+    if profile.status != "approved":
+        return jsonify({"msg": "Tu perfil todavía no está aprobado"}), 403
+    if not payments.card_enabled():
+        return jsonify({"msg": "El pago con tarjeta no está disponible"}), 400
+
+    season = assign_old_matches_to_active_season()
+    if is_registered(profile, season):
+        return jsonify({"msg": "Ya estás inscrito en esta temporada"}), 400
+
+    try:
+        session = payments.create_checkout_session(season, profile, user.email)
+    except payments.PaymentError as error:
+        return jsonify({"msg": str(error)}), 502
+
+    registration = get_registration(season.id, profile.id)
+    if not registration:
+        registration = SeasonRegistration(
+            season_id=season.id,
+            profile_id=profile.id,
+            status="pending",
+            amount_cents=season.price_cents,
+        )
+        db.session.add(registration)
+    registration.stripe_session_id = session.get("id")
+    db.session.commit()
+
+    return jsonify({"checkout_url": session.get("url")}), 200
+
+
+@api.route("/registration/confirm", methods=["GET"])
+@jwt_required
+def confirm_registration_payment():
+    """Al volver de Stripe: comprueba el pago y marca la inscripción como pagada."""
+    profile = get_current_profile()
+    if not profile:
+        return jsonify({"msg": "Perfil no encontrado"}), 404
+
+    session_id = request.args.get("session_id")
+    if not session_id:
+        return jsonify({"msg": "Falta el identificador del pago"}), 400
+
+    try:
+        session = payments.get_checkout_session(session_id)
+    except payments.PaymentError as error:
+        return jsonify({"msg": str(error)}), 502
+
+    metadata = session.get("metadata") or {}
+    if str(metadata.get("profile_id")) != str(profile.id):
+        return jsonify({"msg": "Este pago no corresponde a tu cuenta"}), 403
+
+    season = Season.query.get(int(metadata.get("season_id") or 0))
+    if not season:
+        return jsonify({"msg": "Temporada no encontrada"}), 404
+
+    if session.get("payment_status") == "paid":
+        mark_registration_paid(
+            season, profile, "card", session.get("amount_total") or season.price_cents
+        )
+        db.session.commit()
+
+    return jsonify(registration_payload(profile, season)), 200
+
+
+@api.route("/admin/registrations", methods=["GET"])
+@jwt_required
+def admin_get_registrations():
+    if not is_admin_user(get_jwt_identity()):
+        return jsonify({"msg": "No autorizado"}), 403
+
+    season_id = request.args.get("season_id")
+    season = Season.query.get(season_id) if season_id else assign_old_matches_to_active_season()
+    if not season:
+        return jsonify({"msg": "Temporada no encontrada"}), 404
+
+    registrations = {
+        registration.profile_id: registration
+        for registration in SeasonRegistration.query.filter_by(season_id=season.id).all()
+    }
+
+    order = {"pending": 0, "none": 1, "paid": 2}
+    rows = []
+    for player in PlayerProfile.query.filter_by(status="approved").all():
+        registration = registrations.get(player.id)
+        rows.append(
+            {
+                "player": player.serialize(),
+                "status": registration.status if registration else "none",
+                "registration": registration.serialize() if registration else None,
+            }
+        )
+    rows.sort(key=lambda row: (order[row["status"]], (row["player"]["nickname"] or "").lower()))
+
+    paid_rows = [row for row in rows if row["status"] == "paid"]
+
+    return jsonify(
+        {
+            "season": season.serialize(),
+            "price_cents": season.price_cents,
+            "rows": rows,
+            "totals": {
+                "players": len(rows),
+                "paid": len(paid_rows),
+                "pending": len([row for row in rows if row["status"] == "pending"]),
+                "unregistered": len([row for row in rows if row["status"] == "none"]),
+                "collected_cents": sum(
+                    row["registration"]["amount_cents"] for row in paid_rows
+                ),
+            },
+        }
+    ), 200
+
+
+@api.route("/admin/registrations/<int:profile_id>", methods=["PUT"])
+@jwt_required
+def admin_update_registration(profile_id):
+    current_user_id = get_jwt_identity()
+    if not is_admin_user(current_user_id):
+        return jsonify({"msg": "No autorizado"}), 403
+
+    profile = PlayerProfile.query.get(profile_id)
+    if not profile:
+        return jsonify({"msg": "Jugador no encontrado"}), 404
+
+    data = request.get_json() or {}
+    season = (
+        Season.query.get(data.get("season_id"))
+        if data.get("season_id")
+        else assign_old_matches_to_active_season()
+    )
+    if not season:
+        return jsonify({"msg": "Temporada no encontrada"}), 404
+
+    if data.get("status") == "paid":
+        if data.get("method") not in PAYMENT_METHODS:
+            return jsonify(
+                {"msg": "Indica cómo ha pagado: tarjeta, Bizum, efectivo o transferencia"}
+            ), 400
+        try:
+            amount_cents = int(data.get("amount_cents") or season.price_cents)
+        except (TypeError, ValueError):
+            amount_cents = season.price_cents
+        mark_registration_paid(
+            season, profile, data.get("method"), amount_cents, int(current_user_id)
+        )
+        db.session.commit()
+        return jsonify({"msg": "Inscripción marcada como pagada"}), 200
+
+    if data.get("status") == "none":
+        registration = get_registration(season.id, profile.id)
+        if registration:
+            db.session.delete(registration)
+            db.session.commit()
+        return jsonify({"msg": "Inscripción anulada"}), 200
+
+    return jsonify({"msg": "Estado no válido"}), 400

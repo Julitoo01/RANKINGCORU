@@ -5,13 +5,8 @@ import { translations } from "../i18n/translations";
 
 export const AdminOpenMatches = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
-
-  const [language, setLanguage] = useState(
-    localStorage.getItem("language") || "es"
-  );
-
+  const [language, setLanguage] = useState(localStorage.getItem("language") || "es");
   const t = translations[language] || translations.es;
-
   const [openMatches, setOpenMatches] = useState([]);
   const [filteredOpenMatches, setFilteredOpenMatches] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -21,7 +16,6 @@ export const AdminOpenMatches = () => {
   const [levelFilter, setLevelFilter] = useState("Todos");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
   const [form, setForm] = useState({
     level: "Bronce",
     club: "",
@@ -33,7 +27,6 @@ export const AdminOpenMatches = () => {
   const levels = ["Iniciación", "Bronce", "Plata", "Oro", "Diamante"];
   const filterLevels = ["Todos", ...levels];
   const statusOptions = ["Todos", "open", "closed"];
-
   const levelLabels = {
     Todos: t.adminOpenMatches.all,
     Iniciación: t.adminOpenMatches.levelInitiation,
@@ -47,9 +40,7 @@ export const AdminOpenMatches = () => {
     try {
       setLoading(true);
       setError("");
-
       const data = await authFetch(`${backendUrl}/api/open-matches`);
-
       if (!data) {
         setOpenMatches([]);
         return;
@@ -67,22 +58,18 @@ export const AdminOpenMatches = () => {
   useEffect(() => {
     loadOpenMatches();
   }, []);
-
   useEffect(() => {
     const handleLanguageChanged = () => {
       setLanguage(localStorage.getItem("language") || "es");
     };
 
     window.addEventListener("languageChanged", handleLanguageChanged);
-
     return () => {
       window.removeEventListener("languageChanged", handleLanguageChanged);
     };
   }, []);
-
   useEffect(() => {
     let result = [...openMatches];
-
     if (statusFilter !== "Todos") {
       result = result.filter((openMatch) => openMatch.status === statusFilter);
     }
@@ -93,10 +80,8 @@ export const AdminOpenMatches = () => {
 
     setFilteredOpenMatches(result);
   }, [openMatches, statusFilter, levelFilter]);
-
   const handleChange = (event) => {
     const { name, value } = event.target;
-
     setForm({
       ...form,
       [name]: value,
@@ -105,12 +90,10 @@ export const AdminOpenMatches = () => {
 
   const handleCreateMatch = async (event) => {
     event.preventDefault();
-
     try {
       setCreating(true);
       setMessage("");
       setError("");
-
       if (!form.club.trim()) {
         setError(t.adminOpenMatches.clubRequired);
         return;
@@ -141,9 +124,7 @@ export const AdminOpenMatches = () => {
       });
 
       if (!data) return;
-
       setMessage(t.adminOpenMatches.createdSuccess);
-
       setForm({
         level: "Bronce",
         club: "",
@@ -153,7 +134,6 @@ export const AdminOpenMatches = () => {
       });
 
       window.dispatchEvent(new Event("notificationsUpdated"));
-
       await loadOpenMatches();
     } catch (err) {
       console.error(err);
@@ -165,23 +145,16 @@ export const AdminOpenMatches = () => {
 
   const handleDeleteMatch = async (openMatchId) => {
     const confirmDelete = window.confirm(t.adminOpenMatches.deleteConfirm);
-
     if (!confirmDelete) return;
-
     try {
       setDeletingId(openMatchId);
       setMessage("");
       setError("");
-
-      const data = await authFetch(
-        `${backendUrl}/api/admin/open-matches/${openMatchId}`,
-        {
-          method: "DELETE",
-        }
-      );
+      const data = await authFetch(`${backendUrl}/api/admin/open-matches/${openMatchId}`, {
+        method: "DELETE",
+      });
 
       if (!data) return;
-
       setMessage(t.adminOpenMatches.deletedSuccess);
       await loadOpenMatches();
     } catch (err) {
@@ -196,7 +169,6 @@ export const AdminOpenMatches = () => {
     if (status === "open") return t.adminOpenMatches.open;
     if (status === "closed") return t.adminOpenMatches.closed;
     if (status === "cancelled") return t.adminOpenMatches.cancelled;
-
     return status || "-";
   };
 
@@ -206,9 +178,7 @@ export const AdminOpenMatches = () => {
 
   const formatDate = (date) => {
     if (!date) return "-";
-
     const dateObject = new Date(`${date}T00:00:00`);
-
     if (Number.isNaN(dateObject.getTime())) {
       return date;
     }
@@ -222,7 +192,6 @@ export const AdminOpenMatches = () => {
 
   const getPlayerName = (playerData) => {
     if (!playerData) return t.adminOpenMatches.noPlayer;
-
     return (
       playerData.nickname ||
       `${playerData.name || ""} ${playerData.last_name || ""}`.trim() ||
@@ -232,11 +201,7 @@ export const AdminOpenMatches = () => {
 
   const renderPlayers = (openMatch) => {
     if (!openMatch.players || openMatch.players.length === 0) {
-      return (
-        <p className="admin-open-match-empty">
-          {t.adminOpenMatches.noPlayersYet}
-        </p>
-      );
+      return <p className="admin-open-match-empty">{t.adminOpenMatches.noPlayersYet}</p>;
     }
 
     return (
@@ -253,11 +218,8 @@ export const AdminOpenMatches = () => {
   const renderTeams = (openMatch) => {
     const teamA = openMatch.team_a || [];
     const teamB = openMatch.team_b || [];
-
     const hasTeams = teamA[0] && teamA[1] && teamB[0] && teamB[1];
-
     if (!hasTeams) return null;
-
     return (
       <div className="admin-open-match-teams">
         <div className="admin-open-match-team-card">
@@ -265,9 +227,7 @@ export const AdminOpenMatches = () => {
           <p>{getPlayerName(teamA[0])}</p>
           <p>{getPlayerName(teamA[1])}</p>
         </div>
-
         <div className="admin-open-match-vs">{t.adminOpenMatches.vs}</div>
-
         <div className="admin-open-match-team-card">
           <h4>{t.adminOpenMatches.teamB}</h4>
           <p>{getPlayerName(teamB[0])}</p>
@@ -286,10 +246,8 @@ export const AdminOpenMatches = () => {
           <p>{t.adminOpenMatches.description}</p>
         </div>
       </section>
-
       <section className="admin-open-matches-card">
         <h2>{t.adminOpenMatches.createTitle}</h2>
-
         <form className="admin-open-matches-form" onSubmit={handleCreateMatch}>
           <div className="form-group">
             <label>{t.adminOpenMatches.level}</label>
@@ -301,7 +259,6 @@ export const AdminOpenMatches = () => {
               ))}
             </select>
           </div>
-
           <div className="form-group">
             <label>{t.adminOpenMatches.club}</label>
             <input
@@ -312,36 +269,21 @@ export const AdminOpenMatches = () => {
               placeholder={t.adminOpenMatches.clubPlaceholder}
             />
           </div>
-
           <div className="form-group">
             <label>{t.adminOpenMatches.date}</label>
-            <input
-              type="date"
-              name="match_date"
-              value={form.match_date}
-              onChange={handleChange}
-            />
+            <input type="date" name="match_date" value={form.match_date} onChange={handleChange} />
           </div>
-
           <div className="form-group">
             <label>{t.adminOpenMatches.startTime}</label>
-            <input
-              type="time"
-              name="match_time"
-              value={form.match_time}
-              onChange={handleChange}
-            />
-
+            <input type="time" name="match_time" value={form.match_time} onChange={handleChange} />
             {form.match_time ? (
               <small>
-                {t.adminOpenMatches.courtSchedule}:{" "}
-                {getMatchTimeRange(form.match_time)}
+                {t.adminOpenMatches.courtSchedule}: {getMatchTimeRange(form.match_time)}
               </small>
             ) : (
               <small>{t.adminOpenMatches.courtDuration}</small>
             )}
           </div>
-
           <div className="form-group admin-open-matches-description">
             <label>{t.adminOpenMatches.optionalDescription}</label>
             <textarea
@@ -352,27 +294,19 @@ export const AdminOpenMatches = () => {
               rows="3"
             />
           </div>
-
           <button className="primary-button" type="submit" disabled={creating}>
-            {creating
-              ? t.adminOpenMatches.creating
-              : t.adminOpenMatches.createMatch}
+            {creating ? t.adminOpenMatches.creating : t.adminOpenMatches.createMatch}
           </button>
         </form>
-
         {message && <p className="success-message">{message}</p>}
         {error && <p className="error-message">{error}</p>}
       </section>
-
       <section className="admin-open-matches-list">
         <div className="admin-open-matches-list-header">
           <div>
-            <span className="section-kicker">
-              {t.adminOpenMatches.management}
-            </span>
+            <span className="section-kicker">{t.adminOpenMatches.management}</span>
             <h2>{t.adminOpenMatches.createdMatches}</h2>
           </div>
-
           <button
             className="secondary-button"
             type="button"
@@ -382,30 +316,20 @@ export const AdminOpenMatches = () => {
             {loading ? t.adminOpenMatches.updating : t.adminOpenMatches.update}
           </button>
         </div>
-
         <div className="admin-open-matches-filters">
           <div className="form-group">
             <label>{t.adminOpenMatches.filterByStatus}</label>
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-            >
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
               {statusOptions.map((status) => (
                 <option key={status} value={status}>
-                  {status === "Todos"
-                    ? t.adminOpenMatches.all
-                    : getStatusText(status)}
+                  {status === "Todos" ? t.adminOpenMatches.all : getStatusText(status)}
                 </option>
               ))}
             </select>
           </div>
-
           <div className="form-group">
             <label>{t.adminOpenMatches.filterByLevel}</label>
-            <select
-              value={levelFilter}
-              onChange={(event) => setLevelFilter(event.target.value)}
-            >
+            <select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}>
               {filterLevels.map((level) => (
                 <option key={level} value={level}>
                   {getLevelLabel(level)}
@@ -414,15 +338,10 @@ export const AdminOpenMatches = () => {
             </select>
           </div>
         </div>
-
         {loading ? (
-          <p className="admin-open-match-empty">
-            {t.adminOpenMatches.loadingMatches}
-          </p>
+          <p className="admin-open-match-empty">{t.adminOpenMatches.loadingMatches}</p>
         ) : filteredOpenMatches.length === 0 ? (
-          <p className="admin-open-match-empty">
-            {t.adminOpenMatches.noMatchesFiltered}
-          </p>
+          <p className="admin-open-match-empty">{t.adminOpenMatches.noMatchesFiltered}</p>
         ) : (
           <div className="admin-open-match-grid">
             {filteredOpenMatches.map((openMatch) => (
@@ -430,41 +349,30 @@ export const AdminOpenMatches = () => {
                 <div className="admin-open-match-card-header">
                   <div>
                     <h3>
-                      {getLevelLabel(openMatch.level)} · {openMatch.club}
+                      {getLevelLabel(openMatch.level)}
+                      {" · "}
+                      {openMatch.club}
                     </h3>
-
                     <p>
-                      {formatDate(openMatch.match_date)} ·{" "}
-                      {getMatchTimeRange(openMatch.match_time)}
+                      {formatDate(openMatch.match_date)}
+                      {" ·"} {getMatchTimeRange(openMatch.match_time)}
                     </p>
                   </div>
-
                   <span className={`open-match-status ${openMatch.status}`}>
                     {getStatusText(openMatch.status)}
                   </span>
                 </div>
-
                 {openMatch.description && (
-                  <p className="admin-open-match-description">
-                    {openMatch.description}
-                  </p>
+                  <p className="admin-open-match-description">{openMatch.description}</p>
                 )}
-
                 <div className="admin-open-match-count">
-                  {openMatch.players_count}/{openMatch.max_players}{" "}
-                  {t.adminOpenMatches.players}
+                  {openMatch.players_count}/{openMatch.max_players} {t.adminOpenMatches.players}
                 </div>
-
                 {openMatch.has_result && (
-                  <div className="success-message">
-                    {t.adminOpenMatches.resultUploaded}
-                  </div>
+                  <div className="success-message">{t.adminOpenMatches.resultUploaded}</div>
                 )}
-
                 {renderPlayers(openMatch)}
-
                 {renderTeams(openMatch)}
-
                 <div className="admin-open-match-actions">
                   <button
                     className="danger-button"

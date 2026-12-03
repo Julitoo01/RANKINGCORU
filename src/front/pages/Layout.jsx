@@ -1,20 +1,22 @@
-import { Outlet } from "react-router-dom";
-
-import { Navbar } from "../components/Navbar.jsx";
-import { Footer } from "../components/Footer.jsx";
-import { LanguageButton } from "../components/LanguageButton.jsx";
+import { useEffect } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import { Navbar } from "../components/Navbar";
+import { Footer } from "../components/Footer";
+import { LanguageButton } from "../components/LanguageButton";
 
 export const Layout = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  const isLogged = Boolean(localStorage.getItem("token"));
   return (
     <>
-      <LanguageButton />
-
+      {!isLogged && <LanguageButton />}
       <Navbar />
-
       <main className="main-container">
         <Outlet />
       </main>
-
       <Footer />
     </>
   );

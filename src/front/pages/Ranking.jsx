@@ -1,72 +1,47 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { authFetch } from "../utils/authFetch";
 import { translations } from "../i18n/translations";
+import { getStoredProfile } from "../utils/profile";
 
+const MIN_MATCHES_TO_RANK = 7;
+const LEVEL_VALUES = ["Iniciación", "Bronce", "Plata", "Oro", "Diamante"];
 export const Ranking = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
-
-  const [language, setLanguage] = useState(
-    localStorage.getItem("language") || "es"
-  );
-
+  const [language, setLanguage] = useState(localStorage.getItem("language") || "es");
   const t = translations[language] || translations.es;
-
+  const myProfile = useMemo(() => getStoredProfile(), []);
   const [ranking, setRanking] = useState([]);
   const [seasons, setSeasons] = useState([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState("");
-  const [level, setLevel] = useState("");
-
+  const [level, setLevel] = useState(
+    LEVEL_VALUES.includes(myProfile?.level) ? myProfile.level : "",
+  );
   const [loading, setLoading] = useState(true);
   const [seasonsLoading, setSeasonsLoading] = useState(true);
   const [error, setError] = useState("");
-
+  const myRowRef = useRef(null);
+  const [myRegistration, setMyRegistration] = useState(null);
+  const levelsRef = useRef(null);
   const levels = [
-    {
-      value: "",
-      label: t.ranking.all,
-    },
-    {
-      value: "Iniciación",
-      label: t.ranking.levelInitiation,
-    },
-    {
-      value: "Bronce",
-      label: t.ranking.levelBronze,
-    },
-    {
-      value: "Plata",
-      label: t.ranking.levelSilver,
-    },
-    {
-      value: "Oro",
-      label: t.ranking.levelGold,
-    },
-    {
-      value: "Diamante",
-      label: t.ranking.levelDiamond,
-    },
+    { value: "", label: t.ranking.all },
+    { value: "Iniciación", label: t.ranking.levelInitiation },
+    { value: "Bronce", label: t.ranking.levelBronze },
+    { value: "Plata", label: t.ranking.levelSilver },
+    { value: "Oro", label: t.ranking.levelGold },
+    { value: "Diamante", label: t.ranking.levelDiamond },
   ];
-
-  const selectedSeason = seasons.find(
-    (season) => String(season.id) === String(selectedSeasonId)
-  );
-
+  const selectedSeason = seasons.find((season) => String(season.id) === String(selectedSeasonId));
   const activeSeason = seasons.find((season) => season.is_active);
   const isHistoricalSeason = selectedSeason?.is_closed === true;
-
   const loadSeasons = async () => {
     try {
       setSeasonsLoading(true);
       setError("");
-
       const data = await authFetch(`${backendUrl}/api/seasons`);
-
       if (!data) return;
-
       setSeasons(data);
-
       const currentActiveSeason = data.find((season) => season.is_active);
-
       if (currentActiveSeason && !selectedSeasonId) {
         setSelectedSeasonId(String(currentActiveSeason.id));
       }
@@ -82,27 +57,15 @@ export const Ranking = () => {
     try {
       setLoading(true);
       setError("");
-
       const params = new URLSearchParams();
-
-      if (level) {
-        params.append("level", level);
-      }
-
-      if (selectedSeasonId) {
-        params.append("season_id", selectedSeasonId);
-      }
-
+      if (level) params.append("level", level);
+      if (selectedSeasonId) params.append("season_id", selectedSeasonId);
       const queryString = params.toString();
-
       const url = queryString
         ? `${backendUrl}/api/ranking?${queryString}`
         : `${backendUrl}/api/ranking`;
-
       const data = await authFetch(url);
-
       if (!data) return;
-
       setRanking(data);
     } catch (error) {
       console.error(error);
@@ -114,299 +77,285 @@ export const Ranking = () => {
 
   useEffect(() => {
     loadSeasons();
+    if (myProfile?.status === "approved") {
+      authFetch(`${backendUrl}/api/registration`)
+        .then((data) => setMyRegistration(data || null))
+        .catch(() => setMyRegistration(null));
+    }
   }, []);
-
   useEffect(() => {
     if (!seasonsLoading) {
       loadRanking();
     }
   }, [level, selectedSeasonId, seasonsLoading]);
-
   useEffect(() => {
     const handleLanguageChanged = () => {
       setLanguage(localStorage.getItem("language") || "es");
     };
 
     window.addEventListener("languageChanged", handleLanguageChanged);
-
     return () => {
       window.removeEventListener("languageChanged", handleLanguageChanged);
     };
   }, []);
-
-  const getPositionLabel = (index) => {
-    if (index === 0) return "🥇";
-    if (index === 1) return "🥈";
-    if (index === 2) return "🥉";
-
-    return index + 1;
+  useEffect(() => {
+    const container = levelsRef.current;
+    const active = container?.querySelector(".rk-chip.active");
+    if (!container || !active) return;
+    const left = active.offsetLeft - container.offsetLeft;
+    const target = left - (container.clientWidth - active.offsetWidth) / 2;
+    container.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+  }, [level]);
+  const getProfileId = (player) => (isHistoricalSeason ? player.profile_id : player.id);
+  const getMinMatches = (player) => {
+    return player?.min_matches_to_rank ?? MIN_MATCHES_TO_RANK;
   };
 
-  const getMobilePositionLabel = (player, index) => {
-    if (isHistoricalSeason && player.final_position) {
-      return `#${player.final_position}`;
-    }
-
-    return `#${index + 1}`;
+  const isRankedPlayer = (player) => {
+    return player?.is_ranked ?? (player?.matches_played || 0) >= getMinMatches(player);
   };
 
-  const getSeasonLabel = () => {
-    if (!selectedSeason && activeSeason) {
-      return activeSeason.name;
-    }
-
-    if (!selectedSeason) {
-      return t.ranking.currentSeason;
-    }
-
-    return selectedSeason.name;
-  };
-
+  const ranked = ranking.filter(isRankedPlayer);
+  const incomplete = ranking.filter((player) => !isRankedPlayer(player));
+  const isMePlayer = (player) =>
+    !!myProfile && Number(getProfileId(player)) === Number(myProfile.id);
+  const myIndex = ranked.findIndex(isMePlayer);
+  const meIncomplete = incomplete.find(isMePlayer) || null;
+  const me = myIndex >= 0 ? ranked[myIndex] : meIncomplete;
   const getLevelLabel = (levelValue) => {
-    const foundLevel = levels.find((item) => item.value === levelValue);
+    return levels.find((item) => item.value === levelValue)?.label || levelValue;
+  };
 
-    return foundLevel?.label || levelValue;
+  const getMedal = (index) => ["🥇", "🥈", "🥉"][index] || null;
+  const seasonName = selectedSeason?.name || activeSeason?.name || t.ranking.currentSeason;
+  const renderPlayerCell = (player, isMe) => {
+    return (
+      <Link
+        to={isMe ? "/profile" : `/player/${getProfileId(player)}`}
+        className="rk-player rk-player-link"
+      >
+        <span className="rk-avatar">
+          {player.profile_image ? (
+            <img src={player.profile_image} alt="" />
+          ) : (
+            player.nickname?.charAt(0)?.toUpperCase() || "J"
+          )}
+        </span>
+        <span className="rk-name">
+          <strong>
+            {player.nickname || t.ranking.defaultPlayer}
+            {isMe && <em>{t.ranking.you}</em>}
+          </strong>
+          {!level && player.level && <small>{getLevelLabel(player.level)}</small>}
+        </span>
+      </Link>
+    );
+  };
+
+  const scrollToMe = () => {
+    myRowRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
   return (
-    <section className="ranking-page">
-      <div className="ranking-hero">
-        <div>
-          <span className="ranking-kicker">{t.ranking.kicker}</span>
+    <section className="ranking-page rk-page">
+      <header className="rk-header">
+        <div className="rk-title">
           <h1>{t.ranking.title}</h1>
-          <p>{t.ranking.description}</p>
+          <p>
+            {seasonName}
+            {isHistoricalSeason && <span className="rk-badge">{t.ranking.historical}</span>}
+            {!loading && (
+              <>
+                {" · "}
+                {ranking.length} {t.ranking.playersShort}
+              </>
+            )}
+          </p>
         </div>
-
-        <div className="ranking-hero-card">
-          <strong>{ranking.length}</strong>
-          <span>
-            {isHistoricalSeason
-              ? t.ranking.playersInHistory
-              : t.ranking.playersInRanking}
-          </span>
-        </div>
+        {seasons.length > 1 && (
+          <label className="rk-season">
+            <span className="rk-visually-hidden">{t.ranking.viewSeason}</span>
+            <select
+              value={selectedSeasonId}
+              onChange={(event) => setSelectedSeasonId(event.target.value)}
+            >
+              {seasons.map((season) => (
+                <option key={season.id} value={season.id}>
+                  {season.name}
+                  {season.is_active ? ` · ${t.ranking.current}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </header>
+      <div className="rk-levels" role="tablist" aria-label={t.ranking.viewLevel} ref={levelsRef}>
+        {levels.map((item) => (
+          <button
+            key={item.value || "all"}
+            type="button"
+            role="tab"
+            aria-selected={level === item.value}
+            className={`rk-chip ${level === item.value ? "active" : ""}`}
+            onClick={() => setLevel(item.value)}
+          >
+            {item.label}
+            {item.value && item.value === myProfile?.level && (
+              <span className="rk-chip-dot" aria-label={t.ranking.yourLevel} />
+            )}
+          </button>
+        ))}
       </div>
-
       {error && <div className="error-message">{error}</div>}
-
-      {loading && (
-        <div className="ranking-state">
-          <p>{t.ranking.loading}</p>
+      {myRegistration && !myRegistration.is_registered && !isHistoricalSeason && (
+        <div className="sr-banner">
+          <span>
+            {t.registration.rankingBanner.replace("{season}", myRegistration.season?.name || "")}
+          </span>
+          <Link to="/profile" className="sr-btn primary">
+            {t.registration.rankingBannerCta}
+          </Link>
         </div>
       )}
-
-      {!loading && !error && (
-        <div className="ranking-table-card ranking-combined-card">
-          <div className="ranking-season-card ranking-season-card-inside">
-            <div>
-              <span>{t.ranking.season}</span>
-              <h2>{getSeasonLabel()}</h2>
-              <p>
-                {isHistoricalSeason
-                  ? t.ranking.historicalSeasonText
-                  : t.ranking.activeSeasonText}
-              </p>
-            </div>
-
-            <div className="ranking-selects-row">
-              <div className="ranking-season-select-box">
-                <label>{t.ranking.viewSeason}</label>
-
-                <select
-                  value={selectedSeasonId}
-                  onChange={(event) => setSelectedSeasonId(event.target.value)}
-                >
-                  {seasons.map((season) => (
-                    <option key={season.id} value={season.id}>
-                      {season.name}{" "}
-                      {season.is_active
-                        ? `· ${t.ranking.current}`
-                        : `· ${t.ranking.historical}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="ranking-season-select-box">
-                <label>{t.ranking.viewLevel}</label>
-
-                <select
-                  value={level}
-                  onChange={(event) => setLevel(event.target.value)}
-                >
-                  {levels.map((item) => (
-                    <option key={item.value || "all"} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div className="ranking-table-header ranking-table-header-inside">
-            <div>
-              <h2>
-                {isHistoricalSeason
-                  ? t.ranking.historicalRanking
-                  : t.ranking.currentRanking}
-              </h2>
-
-              <p>
-                {level
-                  ? `${t.ranking.showingLevel} ${getLevelLabel(level)}`
-                  : t.ranking.showingAllLevels}
-              </p>
-            </div>
-
-            {isHistoricalSeason && (
-              <div className="ranking-history-badge">
-                {t.ranking.closedHistorical}
-              </div>
-            )}
-          </div>
-
-          {ranking.length === 0 && (
-            <div className="ranking-empty ranking-empty-inside">
-              <h2>
-                {isHistoricalSeason
-                  ? t.ranking.emptyHistoricalTitle
-                  : t.ranking.emptyCurrentTitle}
-              </h2>
-
-              <p>
-                {isHistoricalSeason
-                  ? t.ranking.emptyHistoricalText
-                  : t.ranking.emptyCurrentText}
-              </p>
-            </div>
-          )}
-
-          {ranking.length > 0 && (
-            <>
-              <div className="table-wrapper ranking-desktop-table">
-                <table className="ranking-table ranking-table-premium">
-                  <thead>
-                    <tr>
-                      <th>{t.ranking.position}</th>
-                      <th>{t.ranking.player}</th>
-                      <th>{t.ranking.level}</th>
-                      <th>{t.ranking.matchesPlayedShort}</th>
-                      <th>{t.ranking.winsShort}</th>
-                      <th>{t.ranking.lossesShort}</th>
-                      <th>{t.ranking.winPercentage}</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {ranking.map((player, index) => (
-                      <tr key={`${player.id}-${player.profile_id || index}`}>
-                        <td>
-                          <span className="ranking-position">
-                            {isHistoricalSeason && player.final_position
-                              ? player.final_position
-                              : index < 3
-                              ? getPositionLabel(index)
-                              : index + 1}
-                          </span>
-                        </td>
-
-                        <td>
-                          <div className="ranking-player-cell">
-                            <div className="ranking-avatar">
-                              {player.profile_image ? (
-                                <img
-                                  src={player.profile_image}
-                                  alt={player.nickname || t.ranking.defaultPlayer}
-                                />
-                              ) : (
-                                player.nickname?.charAt(0)?.toUpperCase() ||
-                                "J"
-                              )}
-                            </div>
-
-                            <strong>{player.nickname}</strong>
-                          </div>
-                        </td>
-
-                        <td>
-                          <span className="ranking-level-pill">
-                            {getLevelLabel(player.level)}
-                          </span>
-                        </td>
-
-                        <td>{player.matches_played}</td>
-                        <td>{player.wins}</td>
-                        <td>{player.losses}</td>
-                        <td>{player.win_percentage}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="ranking-mobile-cards">
-                {ranking.map((player, index) => (
-                  <article
-                    key={`mobile-${player.id}-${player.profile_id || index}`}
-                    className={`ranking-mobile-card ${
-                      index === 0 ? "ranking-mobile-card-first" : ""
-                    }`}
+      {me && !loading && myIndex >= 0 && (
+        <button type="button" className="rk-me" onClick={scrollToMe}>
+          <span className="rk-me-pos">#{myIndex + 1}</span>
+          <span className="rk-me-text">
+            <strong>{t.ranking.yourPosition}</strong>
+            <span className="rk-me-stats">
+              <span>
+                {t.ranking.winsWord} {me.wins}
+              </span>
+              <span>
+                {t.ranking.lossesWord} {me.losses}
+              </span>
+              <span>
+                {t.ranking.playedWord} {me.matches_played}
+              </span>
+            </span>
+          </span>
+          <span className="rk-me-pct">{me.win_percentage}%</span>
+        </button>
+      )}
+      {meIncomplete && !loading && (
+        <button type="button" className="rk-me rk-me-incomplete" onClick={scrollToMe}>
+          <span className="rk-me-pos">
+            {meIncomplete.matches_played}/{getMinMatches(meIncomplete)}
+          </span>
+          <span className="rk-me-text">
+            <strong>{t.ranking.youAreIncomplete}</strong>
+            <span>
+              {(() => {
+                const left = getMinMatches(meIncomplete) - meIncomplete.matches_played;
+                return left === 1
+                  ? t.ranking.oneMatchLeft
+                  : t.ranking.matchesLeft.replace("{n}", left);
+              })()}
+            </span>
+          </span>
+        </button>
+      )}
+      {loading && <p className="rk-state">{t.ranking.loading}</p>}
+      {!loading && !error && ranking.length === 0 && (
+        <div className="rk-state rk-empty">
+          <strong>
+            {isHistoricalSeason ? t.ranking.emptyHistoricalTitle : t.ranking.emptyCurrentTitle}
+          </strong>
+          <p>{isHistoricalSeason ? t.ranking.emptyHistoricalText : t.ranking.emptyCurrentText}</p>
+        </div>
+      )}
+      {!loading && !error && ranking.length > 0 && ranked.length === 0 && (
+        <p className="rk-note">
+          {t.ranking.noRankedText.replace("{n}", getMinMatches(ranking[0]))}
+        </p>
+      )}
+      {!loading && !error && ranking.length > 0 && (
+        <div className="rk-card">
+          <table className="rk-table">
+            <thead>
+              <tr>
+                <th className="rk-col-pos">#</th>
+                <th>{t.ranking.player}</th>
+                <th className="rk-col-num rk-hide-sm" title={t.ranking.playedWord}>
+                  {t.ranking.matchesPlayedShort}
+                </th>
+                <th className="rk-col-num rk-hide-sm" title={t.ranking.winsWord}>
+                  {t.ranking.winsShort}
+                </th>
+                <th className="rk-col-num rk-hide-sm" title={t.ranking.lossesWord}>
+                  {t.ranking.lossesShort}
+                </th>
+                <th className="rk-col-pct">%</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ranked.map((player, index) => {
+                const isMe = index === myIndex;
+                const medal = getMedal(index);
+                return (
+                  <tr
+                    key={`${player.id}-${player.profile_id || index}`}
+                    ref={isMe ? myRowRef : null}
+                    className={isMe ? "rk-row-me" : ""}
                   >
-                    <div className="ranking-mobile-card-top">
-                      <div className="ranking-player-cell">
-                        <div className="ranking-avatar ranking-mobile-avatar">
-                          {player.profile_image ? (
-                            <img
-                              src={player.profile_image}
-                              alt={player.nickname || t.ranking.defaultPlayer}
-                            />
-                          ) : (
-                            player.nickname?.charAt(0)?.toUpperCase() || "J"
-                          )}
-                        </div>
-
-                        <div>
-                          <strong>{player.nickname}</strong>
-                          <span className="ranking-mobile-subtitle">
-                            {getLevelLabel(player.level)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="ranking-mobile-position">
-                        {index < 3 && !isHistoricalSeason
-                          ? getPositionLabel(index)
-                          : getMobilePositionLabel(player, index)}
-                      </div>
-                    </div>
-
-                    <div className="ranking-mobile-stats">
-                      <div>
-                        <span>{t.ranking.matchesPlayedShort}</span>
-                        <strong>{player.matches_played}</strong>
-                      </div>
-
-                      <div>
-                        <span>{t.ranking.winsShort}</span>
-                        <strong>{player.wins}</strong>
-                      </div>
-
-                      <div>
-                        <span>{t.ranking.lossesShort}</span>
-                        <strong>{player.losses}</strong>
-                      </div>
-
-                      <div>
-                        <span>%</span>
-                        <strong>{player.win_percentage}%</strong>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </>
-          )}
+                    <td className="rk-col-pos">
+                      {medal ? (
+                        <span className="rk-medal" aria-label={`${index + 1}`}>
+                          {medal}
+                        </span>
+                      ) : (
+                        index + 1
+                      )}
+                    </td>
+                    <td>{renderPlayerCell(player, isMe)}</td>
+                    <td className="rk-col-num rk-hide-sm">{player.matches_played}</td>
+                    <td className="rk-col-num rk-hide-sm">{player.wins}</td>
+                    <td className="rk-col-num rk-hide-sm">{player.losses}</td>
+                    <td className="rk-col-pct">
+                      <strong>{player.win_percentage}%</strong>
+                      <small className="rk-show-sm">
+                        {player.wins}–{player.losses}
+                      </small>
+                      <span className="rk-bar" aria-hidden="true">
+                        <span style={{ width: `${player.win_percentage}%` }} />
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {incomplete.map((player, index) => {
+                const isMe = isMePlayer(player);
+                const min = getMinMatches(player);
+                const played = player.matches_played || 0;
+                return (
+                  <tr
+                    key={`inc-${player.id}-${player.profile_id || index}`}
+                    ref={isMe ? myRowRef : null}
+                    className={`rk-row-incomplete ${isMe ? "rk-row-me" : ""}`}
+                  >
+                    <td className="rk-col-pos">
+                      <span className="rk-dash" aria-hidden="true">
+                        –
+                      </span>
+                    </td>
+                    <td>{renderPlayerCell(player, isMe)}</td>
+                    <td className="rk-col-num rk-hide-sm">{played}</td>
+                    <td className="rk-col-num rk-hide-sm">{player.wins}</td>
+                    <td className="rk-col-num rk-hide-sm">{player.losses}</td>
+                    <td className="rk-col-pct">
+                      <span className="rk-inc-label">{t.ranking.incompleteShort}</span>
+                      <small className="rk-inc-count">
+                        {played}/{min}
+                      </small>
+                      <span className="rk-bar rk-bar-inc" aria-hidden="true">
+                        <span style={{ width: `${Math.min(100, (played / min) * 100)}%` }} />
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </section>

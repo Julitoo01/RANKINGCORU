@@ -1,85 +1,45 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { authFetch } from "../utils/authFetch";
-import { getMatchTimeRange } from "../utils/time";
+import { getMatchTimeRange, zonedTimeToUtcMs, MATCH_TIMEZONE } from "../utils/time";
 import { translations } from "../i18n/translations";
+import { getLevelText } from "../components/SeasonSummary";
+import { notifyPendingChanged } from "../utils/pending";
+import { SeasonRegistrationCard } from "../components/SeasonRegistrationCard";
+
+const MATCH_DURATION_MS = 90 * 60 * 1e3;
+const LEAVE_LIMIT_MS = 24 * 60 * 60 * 1e3;
+const todayInClubTz = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: MATCH_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+const addDays = (dateStr, days) => {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return date.toISOString().slice(0, 10);
+};
 
 export const OpenMatches = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
-
-  const [language, setLanguage] = useState(
-    localStorage.getItem("language") || "es"
-  );
-
+  const [language, setLanguage] = useState(localStorage.getItem("language") || "es");
   const t = translations[language] || translations.es;
-
-  // Fallbacks para que las etiquetas del modal nunca queden vacías
-  // aunque falte alguna clave en translations.js.
-  const joinCopy = language === "en"
-    ? {
-        kicker: "CONFIRM REGISTRATION",
-        title: "Join this match?",
-        level: "Level",
-        club: "Club",
-        date: "Date",
-        time: "Time",
-        players: "Players",
-        cancel: "Cancel",
-        join: "Join match",
-        joining: "Joining...",
-      }
-    : {
-        kicker: "CONFIRMAR INSCRIPCIÓN",
-        title: "¿Quieres apuntarte a este partido?",
-        level: "Nivel",
-        club: "Club",
-        date: "Fecha",
-        time: "Horario",
-        players: "Jugadores",
-        cancel: "Cancelar",
-        join: "Apuntarme",
-        joining: "Apuntando...",
-      };
-
-
-  // Textos de respaldo para el modal de abandonar partido.
-  const leaveCopy = language === "en"
-    ? {
-        kicker: "LEAVE MATCH",
-        title: "Are you sure you want to leave this match?",
-        description: "You will lose your place in this match.",
-        leaving: "Leaving...",
-        confirm: "Yes, leave match",
-      }
-    : {
-        kicker: "ABANDONAR PARTIDO",
-        title: "¿Seguro que quieres salir del partido?",
-        description: "Perderás tu plaza en este partido.",
-        leaving: "Saliendo...",
-        confirm: "Sí, abandonar partido",
-      };
-
-  const [user, setUser] = useState(null);
+  const tp = t.openMatches;
   const [playerProfile, setPlayerProfile] = useState(null);
-
+  const [isRegistered, setIsRegistered] = useState(null);
   const [openMatches, setOpenMatches] = useState([]);
   const [notifications, setNotifications] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState(null);
-
-  const [selectedMatchToJoin, setSelectedMatchToJoin] = useState(null);
-  const [selectedMatchToLeave, setSelectedMatchToLeave] = useState(null);
-
+  const [sheet, setSheet] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
-  // Actualiza la disponibilidad sin que el jugador recargue la página.
   const [currentTime, setCurrentTime] = useState(() => Date.now());
-
   useEffect(() => {
     const updateTime = () => setCurrentTime(Date.now());
-    const intervalId = window.setInterval(updateTime, 15000);
+    const intervalId = window.setInterval(updateTime, 15e3);
     window.addEventListener("focus", updateTime);
     document.addEventListener("visibilitychange", updateTime);
     return () => {
@@ -88,73 +48,46 @@ export const OpenMatches = () => {
       document.removeEventListener("visibilitychange", updateTime);
     };
   }, []);
+  useEffect(() => {
+    const handleLanguageChanged = () => {
+      setLanguage(localStorage.getItem("language") || "es");
+    };
 
-  const loadProfile = async () => {
-    try {
-      const data = await authFetch(`${backendUrl}/api/profile`);
+    window.addEventListener("languageChanged", handleLanguageChanged);
+    return () => {
+      window.removeEventListener("languageChanged", handleLanguageChanged);
+    };
+  }, []);
+  useEffect(() => {
+    if (!sheet) return void 0;
+    const onKey = (event) => {
+      if (event.key === "Escape" && actionLoadingId === null) setSheet(null);
+    };
 
-      if (!data) {
-        setUser(null);
-        setPlayerProfile(null);
-        return null;
-      }
-
-      setUser(data);
-      setPlayerProfile(data.profile || null);
-
-      return data.profile || null;
-    } catch (error) {
-      console.error("Error cargando perfil:", error);
-      setUser(null);
-      setPlayerProfile(null);
-      return null;
-    }
-  };
-
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet, actionLoadingId]);
   const loadOpenMatches = async () => {
-    try {
-      setError("");
-
-      const data = await authFetch(`${backendUrl}/api/open-matches`);
-
-      if (!data) {
-        setOpenMatches([]);
-        return;
-      }
-
-      setOpenMatches(data);
-    } catch (error) {
-      console.error("Error cargando partidos abiertos:", error);
-      setError(t.openMatches.loadError);
-    }
+    const data = await authFetch(`${backendUrl}/api/open-matches`);
+    setOpenMatches(Array.isArray(data) ? data : []);
   };
 
   const loadNotifications = async () => {
     try {
       const data = await authFetch(`${backendUrl}/api/notifications`);
-
-      if (!data) {
-        setNotifications([]);
-        return;
-      }
-
       const safeData = Array.isArray(data) ? data : [];
-
       setNotifications(safeData);
-
       const newMatchNotifications = safeData.filter(
-        (notification) => notification.notification_type === "open_match_created"
+        (notification) => notification.notification_type === "open_match_created",
       );
-
       if (newMatchNotifications.length > 0) {
         await Promise.all(
           newMatchNotifications.map((notification) =>
             authFetch(`${backendUrl}/api/notifications/${notification.id}/read`, {
               method: "PUT",
-            })
-          )
+            }),
+          ),
         );
-
         window.dispatchEvent(new Event("notificationsUpdated"));
       }
     } catch (error) {
@@ -166,609 +99,425 @@ export const OpenMatches = () => {
   const loadInitialData = async () => {
     setLoading(true);
     setError("");
-
-    const profile = await loadProfile();
-
-    if (!profile || profile.status !== "approved") {
-      setOpenMatches([]);
-      setNotifications([]);
+    try {
+      const data = await authFetch(`${backendUrl}/api/profile`);
+      const profile = data?.profile || null;
+      setPlayerProfile(profile);
+      if (profile?.status === "approved") {
+        const registration = await authFetch(`${backendUrl}/api/registration`).catch(() => null);
+        const registered = registration?.is_registered === true;
+        setIsRegistered(registered);
+        if (registered) {
+          await Promise.all([loadOpenMatches(), loadNotifications()]);
+        }
+      }
+    } catch (error) {
+      console.error(error);
+      setError(error.message || tp.loadError);
+    } finally {
       setLoading(false);
-      return;
     }
-
-    await Promise.all([loadOpenMatches(), loadNotifications()]);
-
-    setLoading(false);
   };
 
   useEffect(() => {
     loadInitialData();
   }, []);
-
-  useEffect(() => {
-    const handleLanguageChanged = () => {
-      setLanguage(localStorage.getItem("language") || "es");
-    };
-
-    window.addEventListener("languageChanged", handleLanguageChanged);
-
-    return () => {
-      window.removeEventListener("languageChanged", handleLanguageChanged);
-    };
-  }, []);
-
-  const handleJoin = async (openMatchId) => {
-    if (!playerProfile || playerProfile.status !== "approved") {
-      setError(t.openMatches.profileNotApprovedError);
-      return;
-    }
-
+  const runAction = async () => {
+    if (!sheet) return;
+    const { match, action } = sheet;
     try {
-      setActionLoadingId(openMatchId);
+      setActionLoadingId(match.id);
       setMessage("");
       setError("");
+      const data =
+        action === "join"
+          ? await authFetch(`${backendUrl}/api/open-matches/${match.id}/join`, {
+              method: "POST",
+            })
+          : await authFetch(`${backendUrl}/api/open-matches/${match.id}/leave`, {
+              method: "DELETE",
+            });
+      if (action === "join") {
+        setMessage(data?.open_match?.status === "closed" ? tp.joinCompleteSuccess : tp.joinSuccess);
+      } else {
+        setMessage(tp.leaveSuccess);
+      }
 
-      await authFetch(`${backendUrl}/api/open-matches/${openMatchId}/join`, {
-        method: "POST",
-      });
-
-      setMessage(t.openMatches.joinSuccess);
-      setSelectedMatchToJoin(null);
-
+      setSheet(null);
       window.dispatchEvent(new Event("notificationsUpdated"));
-
-      await Promise.all([loadOpenMatches(), loadNotifications()]);
+      notifyPendingChanged();
+      await loadOpenMatches();
     } catch (error) {
-      console.error("Error uniéndose al partido:", error);
-      setError(error.message || t.openMatches.joinError);
+      console.error(error);
+      setError(error.message || (action === "join" ? tp.joinError : tp.leaveError));
+      setSheet(null);
     } finally {
       setActionLoadingId(null);
     }
   };
 
-  const confirmJoinMatch = async () => {
-    if (!selectedMatchToJoin) return;
-
-    await handleJoin(selectedMatchToJoin.id);
-  };
-
-  const handleLeave = async (openMatchId) => {
-    try {
-      setActionLoadingId(openMatchId);
-      setMessage("");
-      setError("");
-
-      await authFetch(`${backendUrl}/api/open-matches/${openMatchId}/leave`, {
-        method: "DELETE",
-      });
-
-      setMessage(t.openMatches.leaveSuccess);
-      setSelectedMatchToLeave(null);
-
-      window.dispatchEvent(new Event("notificationsUpdated"));
-
-      await Promise.all([loadOpenMatches(), loadNotifications()]);
-    } catch (error) {
-      console.error("Error saliendo del partido:", error);
-      setError(error.message || t.openMatches.leaveError);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  const confirmLeaveMatch = async () => {
-    if (!selectedMatchToLeave) return;
-
-    await handleLeave(selectedMatchToLeave.id);
-  };
-
-  const getPlayerName = (playerItem) => {
-    const player = playerItem?.player;
-
-    if (!player) return t.openMatches.player;
-
-    return (
-      player.nickname ||
-      `${player.name || ""} ${player.last_name || ""}`.trim() ||
-      t.openMatches.player
-    );
-  };
-
-  const getTeamPlayerName = (player) => {
-    if (!player) return t.openMatches.player;
-
-    return (
-      player.nickname ||
-      `${player.name || ""} ${player.last_name || ""}`.trim() ||
-      t.openMatches.player
-    );
-  };
-
-  const isPlayerJoined = (openMatch) => {
-    if (!playerProfile) return false;
-
-    return openMatch.players?.some(
-      (item) => Number(item.player_profile_id) === Number(playerProfile.id)
-    );
-  };
-
-  // Fechas/horas del partido guardadas como hora local de Yeda (UTC+03:00).
-  // Arabia Saudí no aplica cambios de horario de verano.
-  const getMatchEndTime = (openMatch) => {
-    if (!openMatch.match_date || !openMatch.match_time) return null;
-
-    const datePart = String(openMatch.match_date).slice(0, 10);
-    const timePart = String(openMatch.match_time).slice(0, 8);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart) ||
-        !/^\d{2}:\d{2}(?::\d{2})?$/.test(timePart)) {
+  const getStartMs = (openMatch) => {
+    const datePart = String(openMatch.match_date || "").slice(0, 10);
+    const timePart = String(openMatch.match_time || "").slice(0, 8);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart) || !/^\d{2}:\d{2}(?::\d{2})?$/.test(timePart)) {
       return null;
     }
 
-    const startMs = Date.parse(`${datePart}T${timePart}+03:00`);
-    return Number.isFinite(startMs) ? startMs + 90 * 60 * 1000 : null;
+    const ms = zonedTimeToUtcMs(datePart, timePart, MATCH_TIMEZONE);
+    return Number.isFinite(ms) ? ms : null;
   };
 
-  const isReservationFinished = (openMatch) => {
-    const endMs = getMatchEndTime(openMatch);
-    return endMs !== null && currentTime >= endMs;
-  };
-
-  const canUploadResult = (openMatch) => {
+  const isJoined = (openMatch) => {
     return (
-      openMatch.status === "closed" &&
-      isPlayerJoined(openMatch) &&
-      !openMatch.has_result &&
-      !openMatch.result_match_id &&
-      isReservationFinished(openMatch)
+      !!playerProfile &&
+      openMatch.players?.some((item) => Number(item.player_profile_id) === Number(playerProfile.id))
     );
   };
 
-  const formatMatchEnd = (openMatch) => {
-    const endMs = getMatchEndTime(openMatch);
-    if (endMs === null) return null;
-    return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "es-ES", {
-      timeZone: "Asia/Riyadh",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(new Date(endMs));
-  };
-
-  const isNewOpenMatch = (openMatch) => {
-    if (
-      openMatch.status !== "open" ||
-      openMatch.has_result ||
-      openMatch.result_match_id
-    ) {
-      return false;
-    }
-
-    return notifications.some(
+  const isNew = (openMatch) =>
+    openMatch.status === "open" &&
+    notifications.some(
       (notification) =>
         notification.notification_type === "open_match_created" &&
-        Number(notification.open_match_id) === Number(openMatch.id)
+        Number(notification.open_match_id) === Number(openMatch.id),
     );
+  const locale = language === "es" ? "es-ES" : "en-GB";
+  const getDayLabel = (dateStr) => {
+    const today = todayInClubTz();
+    if (dateStr === today) return tp.today;
+    if (dateStr === addDays(today, 1)) return tp.tomorrow;
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const label = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    });
+
+    return label.charAt(0).toUpperCase() + label.slice(1);
   };
 
-  const formatDate = (date) => {
-    if (!date) return "";
-
-    const dateObject = new Date(`${date}T00:00:00`);
-
-    if (Number.isNaN(dateObject.getTime())) {
-      return date;
-    }
-
-    return dateObject.toLocaleDateString(language === "es" ? "es-ES" : "en-US", {
-      day: "2-digit",
+  const getShortDate = (dateStr) => {
+    const [y, m, d] = String(dateStr).slice(0, 10).split("-").map(Number);
+    if (!y) return "";
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale, {
+      weekday: "short",
+      day: "numeric",
       month: "short",
-      year: "numeric",
+      timeZone: "UTC",
     });
   };
 
-  const getStatusText = (status) => {
-    if (status === "open") return t.openMatches.open;
-    if (status === "closed") return t.openMatches.closed;
-    if (status === "cancelled") return t.openMatches.cancelled;
-
-    return status;
+  const getCountdown = (openMatch) => {
+    const startMs = getStartMs(openMatch);
+    if (startMs === null) return "";
+    const diff = startMs - currentTime;
+    if (diff <= 0) return "";
+    const hours = Math.floor(diff / 36e5);
+    if (hours < 1) return tp.startsSoon;
+    if (hours < 24) return tp.inHours.replace("{n}", hours);
+    const days = Math.round(hours / 24);
+    return days === 1 ? tp.inOneDay : tp.inDays.replace("{n}", days);
   };
 
-  const profileIsPending =
-    playerProfile && playerProfile.status && playerProfile.status !== "approved";
+  const canLeave = (openMatch) => {
+    const startMs = getStartMs(openMatch);
+    return startMs !== null && startMs - currentTime > LEAVE_LIMIT_MS;
+  };
 
-  return (
-    <section className="open-matches-page">
-      <div className="open-matches-hero">
-        <span className="section-kicker">{t.openMatches.kicker}</span>
+  const isFinished = (openMatch) => {
+    const startMs = getStartMs(openMatch);
+    return startMs !== null && currentTime >= startMs + MATCH_DURATION_MS;
+  };
 
-        <h1>{t.openMatches.title}</h1>
+  const playerName = (player) => player?.nickname || player?.name || tp.player;
+  const sorted = [...openMatches].sort((a, b) =>
+    `${a.match_date} ${a.match_time}`.localeCompare(`${b.match_date} ${b.match_time}`),
+  );
+  const myMatches = sorted.filter(
+    (match) => isJoined(match) && !match.has_result && !match.result_match_id,
+  );
+  const available = sorted.filter((match) => {
+    return (
+      match.status === "open" &&
+      !isJoined(match) &&
+      (match.players_count ?? match.players?.length ?? 0) < (match.max_players ?? 4)
+    );
+  });
 
-        <p>{t.openMatches.description}</p>
+  const groupedAvailable = available.reduce((groups, match) => {
+    const key = String(match.match_date).slice(0, 10);
+    (groups[key] = groups[key] || []).push(match);
+    return groups;
+  }, {});
+  const levelText = getLevelText(t, playerProfile?.level);
+  const renderSlots = (openMatch) => {
+    const max = openMatch.max_players ?? 4;
+    const players = openMatch.players || [];
+    return (
+      <div className="pl-slots" aria-label={`${players.length}/${max} ${tp.players}`}>
+        {Array.from({ length: max }).map((_, index) => {
+          const item = players[index];
+          if (!item) {
+            return (
+              <span key={index} className="pl-slot empty" aria-hidden="true">
+                +
+              </span>
+            );
+          }
+
+          const isMe = Number(item.player_profile_id) === Number(playerProfile?.id);
+          const name = playerName(item.player);
+          return (
+            <Link
+              key={index}
+              to={isMe ? "/profile" : `/player/${item.player_profile_id}`}
+              className={`pl-slot ${isMe ? "me" : ""}`}
+              title={name}
+            >
+              {item.player?.profile_image ? (
+                <img src={item.player.profile_image} alt="" />
+              ) : (
+                name.charAt(0).toUpperCase()
+              )}
+            </Link>
+          );
+        })}
       </div>
+    );
+  };
 
+  const renderTime = (openMatch, showDate = false) => (
+    <div className="pl-time">
+      {showDate && <span className="pl-time-date">{getShortDate(openMatch.match_date)}</span>}
+      <strong>{String(openMatch.match_time || "").slice(0, 5)}</strong>
+      <span>{getMatchTimeRange(openMatch.match_time).split(" - ")[1] || ""}</span>
+    </div>
+  );
+  const renderAvailableCard = (openMatch) => {
+    const count = openMatch.players_count ?? openMatch.players?.length ?? 0;
+    const max = openMatch.max_players ?? 4;
+    const free = max - count;
+    const names = (openMatch.players || []).map((item) => playerName(item.player));
+    return (
+      <article key={openMatch.id} className={`pl-card ${isNew(openMatch) ? "is-new" : ""}`}>
+        {renderTime(openMatch)}
+        <div className="pl-body">
+          <div className="pl-title-row">
+            <h3>{openMatch.club}</h3>
+            {isNew(openMatch) && <span className="pl-new">{tp.new}</span>}
+          </div>
+          {openMatch.description && <p className="pl-desc">{openMatch.description}</p>}
+          <div className="pl-slots-row">
+            {renderSlots(openMatch)}
+            <span className={`pl-free ${free === 1 ? "last" : ""}`}>
+              {free === 1 ? tp.lastSpot : tp.spotsLeft.replace("{n}", free)}
+            </span>
+          </div>
+          {names.length > 0 && <p className="pl-names">{names.join(" · ")}</p>}
+        </div>
+        <button
+          type="button"
+          className="pl-join"
+          onClick={() => setSheet({ match: openMatch, action: "join" })}
+          disabled={actionLoadingId === openMatch.id}
+        >
+          {tp.join}
+        </button>
+      </article>
+    );
+  };
+
+  const renderMyCard = (openMatch) => {
+    const isClosed = openMatch.status === "closed";
+    const finished = isFinished(openMatch);
+    const count = openMatch.players_count ?? openMatch.players?.length ?? 0;
+    const max = openMatch.max_players ?? 4;
+    const countdown = getCountdown(openMatch);
+    const teamText = (team) => (team || []).filter(Boolean).map(playerName).join(" / ");
+    return (
+      <article key={openMatch.id} className="pl-card pl-mine">
+        {renderTime(openMatch, true)}
+        <div className="pl-body">
+          <div className="pl-title-row">
+            <h3>{openMatch.club}</h3>
+            <span className={`pl-state ${isClosed ? "full" : "waiting"}`}>
+              {isClosed ? tp.complete : tp.waitingPlayers.replace("{n}", max - count)}
+            </span>
+          </div>
+          {isClosed ? (
+            <p className="pl-teams">
+              <span>{teamText(openMatch.team_a)}</span>
+              <em>{tp.vs}</em>
+              <span>{teamText(openMatch.team_b)}</span>
+            </p>
+          ) : (
+            <div className="pl-slots-row">{renderSlots(openMatch)}</div>
+          )}
+          {!finished && countdown && <p className="pl-countdown">{countdown}</p>}
+        </div>
+        <div className="pl-mine-actions">
+          {isClosed && finished && (
+            <Link to={`/upload-result?open_match_id=${openMatch.id}`} className="pl-join">
+              {tp.uploadResult}
+            </Link>
+          )}
+          {!isClosed && canLeave(openMatch) && (
+            <button
+              type="button"
+              className="pl-leave"
+              onClick={() => setSheet({ match: openMatch, action: "leave" })}
+              disabled={actionLoadingId === openMatch.id}
+            >
+              {tp.leaveShort}
+            </button>
+          )}
+          {!isClosed && !canLeave(openMatch) && <span className="pl-hint">{tp.cantLeave}</span>}
+        </div>
+      </article>
+    );
+  };
+
+  const profileIsPending = playerProfile && playerProfile.status !== "approved";
+  return (
+    <section className="open-matches-page rk-page pl-page">
+      <header className="rk-header">
+        <div className="rk-title">
+          <h1>{tp.kicker}</h1>
+          {playerProfile?.status === "approved" && (
+            <p>
+              {tp.matchesOfLevel.replace("{level}", levelText)}
+              {!loading && (
+                <>
+                  {" · "}
+                  {available.length === 1
+                    ? tp.oneAvailable
+                    : tp.nAvailable.replace("{n}", available.length)}
+                </>
+              )}
+            </p>
+          )}
+        </div>
+      </header>
       {message && <div className="success-message">{message}</div>}
       {error && <div className="error-message">{error}</div>}
-
-      {loading && (
-        <div className="open-matches-list">
-          <p className="open-match-empty">{t.openMatches.loading}</p>
-        </div>
-      )}
-
+      {loading && <p className="rk-state">{tp.loading}</p>}
       {!loading && !playerProfile && (
-        <div className="open-matches-pending-card">
-          <div className="open-matches-pending-icon">!</div>
-
-          <span>{t.openMatches.profileNotFoundKicker}</span>
-
-          <h2>{t.openMatches.profileNotFoundTitle}</h2>
-
-          <p>{t.openMatches.profileNotFoundText}</p>
-
-          <Link to="/profile" className="primary-button">
-            {t.openMatches.goToProfile}
+        <div className="rk-state rk-empty">
+          <strong>{tp.profileNotFoundTitle}</strong>
+          <p>{tp.profileNotFoundText}</p>
+          <Link to="/profile" className="pd-btn primary pl-state-btn">
+            {tp.goToProfile}
           </Link>
         </div>
       )}
-
       {!loading && profileIsPending && (
-        <div className="open-matches-pending-card">
-          <div className="open-matches-pending-icon">⏳</div>
-
-          <span>{t.openMatches.pendingKicker}</span>
-
-          <h2>{t.openMatches.pendingTitle}</h2>
-
-          <p>{t.openMatches.pendingText}</p>
-
-          <div className="open-matches-pending-steps">
-            <div>
-              <strong>1</strong>
-              <span>{t.openMatches.pendingStep1}</span>
-            </div>
-
-            <div>
-              <strong>2</strong>
-              <span>{t.openMatches.pendingStep2}</span>
-            </div>
-
-            <div>
-              <strong>3</strong>
-              <span>{t.openMatches.pendingStep3}</span>
-            </div>
-          </div>
-
-          <Link to="/profile" className="primary-button">
-            {t.openMatches.viewProfile}
+        <div className="rk-state rk-empty">
+          <strong>{tp.pendingTitle}</strong>
+          <p>{tp.pendingText}</p>
+          <Link to="/profile" className="pd-btn primary pl-state-btn">
+            {tp.viewProfile}
           </Link>
         </div>
       )}
-
-      {!loading && playerProfile?.status === "approved" && (
-        <div className="open-matches-list">
-          <div className="open-matches-list-header">
-            <div>
-              <span className="section-kicker">{t.openMatches.available}</span>
-              <h2>{t.openMatches.matchesToPlay}</h2>
-            </div>
-          </div>
-
-          {openMatches.length === 0 && (
-            <div className="open-matches-empty-card">
-              <div className="open-matches-pending-icon">🎾</div>
-
-              <span>{t.openMatches.noMatchesKicker}</span>
-
-              <h2>{t.openMatches.noMatchesTitle}</h2>
-
-              <p>{t.openMatches.noMatchesText}</p>
-            </div>
-          )}
-
-          {openMatches.length > 0 && (
-            <div className="open-match-grid">
-              {openMatches.map((openMatch) => {
-                const joined = isPlayerJoined(openMatch);
-                const isOpen = openMatch.status === "open";
-                const isClosed = openMatch.status === "closed";
-                const isFull =
-                  openMatch.players_count >= openMatch.max_players;
-                const isActionLoading = actionLoadingId === openMatch.id;
-                const uploadAllowed = canUploadResult(openMatch);
-                const isNewMatch = isNewOpenMatch(openMatch);
-
-                return (
-                  <article
-                    key={openMatch.id}
-                    className={`open-match-card ${
-                      isNewMatch ? "new-open-match-card" : ""
-                    }`}
-                  >
-                    <div className="open-match-card-header">
-                      <div>
-                        <div className="open-match-title-row">
-                          <h3>{openMatch.level}</h3>
-
-                          {isNewMatch && (
-                            <span className="open-match-new-badge">
-                              <span className="open-match-new-dot"></span>
-                              {t.openMatches.new}
-                            </span>
-                          )}
-                        </div>
-
-                        <p>
-                          {openMatch.club} · {formatDate(openMatch.match_date)} ·{" "}
-                          {getMatchTimeRange(openMatch.match_time)}
-                        </p>
-                      </div>
-
-                      <span className={`open-match-status ${openMatch.status}`}>
-                        {getStatusText(openMatch.status)}
-                      </span>
-                    </div>
-
-                    {openMatch.description && (
-                      <p className="open-match-description">
-                        {openMatch.description}
-                      </p>
-                    )}
-
-                    <div className="open-match-count">
-                      {openMatch.players_count}/{openMatch.max_players}{" "}
-                      {t.openMatches.players}
-                    </div>
-
-                    <div className="open-match-players">
-                      {openMatch.players?.length > 0 ? (
-                        openMatch.players.map((playerItem) => (
-                          <span
-                            key={playerItem.id}
-                            className={`open-match-player-pill ${
-                              Number(playerItem.player_profile_id) ===
-                              Number(playerProfile?.id)
-                                ? "current-player"
-                                : ""
-                            }`}
-                          >
-                            {getPlayerName(playerItem)}
-                          </span>
-                        ))
-                      ) : (
-                        <p className="open-match-empty">
-                          {t.openMatches.noPlayersYet}
-                        </p>
-                      )}
-                    </div>
-
-                    {isClosed && (
-                      <div className="open-match-teams">
-                        <div className="open-match-team-card">
-                          <h4>{t.openMatches.teamA}</h4>
-
-                          <p>{getTeamPlayerName(openMatch.team_a?.[0])}</p>
-                          <p>{getTeamPlayerName(openMatch.team_a?.[1])}</p>
-                        </div>
-
-                        <div className="open-match-vs">
-                          {t.openMatches.vs}
-                        </div>
-
-                        <div className="open-match-team-card">
-                          <h4>{t.openMatches.teamB}</h4>
-
-                          <p>{getTeamPlayerName(openMatch.team_b?.[0])}</p>
-                          <p>{getTeamPlayerName(openMatch.team_b?.[1])}</p>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="open-match-actions">
-                      {isOpen && !joined && !isFull && (
-                        <button
-                          type="button"
-                          className="primary-button"
-                          onClick={() => setSelectedMatchToJoin(openMatch)}
-                          disabled={isActionLoading}
-                        >
-                          {t.openMatches.join}
-                        </button>
-                      )}
-
-                      {isOpen && joined && (
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => setSelectedMatchToLeave(openMatch)}
-                          disabled={isActionLoading}
-                        >
-                          {isActionLoading
-                            ? t.openMatches.leaving
-                            : t.openMatches.leave}
-                        </button>
-                      )}
-
-                      {isClosed && joined && !openMatch.has_result &&
-                        !openMatch.result_match_id && !uploadAllowed && (
-                          <span className="open-match-closed-text">
-                            {getMatchEndTime(openMatch) === null
-                              ? (language === "en"
-                                  ? "Match time is unavailable"
-                                  : "No se puede comprobar la hora del partido")
-                              : (language === "en"
-                                  ? `Upload result available after ${formatMatchEnd(openMatch)} (Jeddah time)`
-                                  : `Podrás subir el resultado a partir del ${formatMatchEnd(openMatch)} (hora de Yeda)`)}
-                          </span>
-                        )}
-
-                      {uploadAllowed && (
-                        <Link
-                          to={`/upload-result?open_match_id=${openMatch.id}`}
-                          className="primary-button"
-                        >
-                          {t.openMatches.uploadResult}
-                        </Link>
-                      )}
-
-                      {isClosed && !joined && !openMatch.has_result && (
-                        <span className="open-match-closed-text">
-                          {t.openMatches.matchFull}
-                        </span>
-                      )}
-
-                      {isClosed && joined && openMatch.has_result && (
-                        <span className="open-match-closed-text">
-                          {t.openMatches.resultSent}
-                        </span>
-                      )}
-
-                      {isOpen && isFull && !joined && (
-                        <span className="open-match-closed-text">
-                          {t.openMatches.matchFull}
-                        </span>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
+      {!loading && playerProfile?.status === "approved" && isRegistered === false && (
+        <>
+          <p className="pl-locked">{t.registration.playLocked}</p>
+          <SeasonRegistrationCard
+            t={t}
+            language={language}
+            compactWhenRegistered={false}
+            onChange={(registrationData) => {
+              if (registrationData?.is_registered) {
+                setIsRegistered(true);
+                loadOpenMatches();
+                loadNotifications();
+              }
+            }}
+          />
+        </>
       )}
-
-      {selectedMatchToJoin && (
+      {!loading && playerProfile?.status === "approved" && isRegistered === true && (
+        <>
+          {myMatches.length > 0 && (
+            <section className="pl-section" aria-labelledby="pl-mine-title">
+              <h2 id="pl-mine-title">{tp.yourNextMatches}</h2>
+              <div className="pl-list">{myMatches.map(renderMyCard)}</div>
+            </section>
+          )}
+          <section className="pl-section" aria-labelledby="pl-available-title">
+            <h2 id="pl-available-title">{tp.availableTitle}</h2>
+            {available.length === 0 && (
+              <div className="rk-state rk-empty">
+                <strong>{tp.noMatchesTitle}</strong>
+                <p>{tp.noMatchesText}</p>
+              </div>
+            )}
+            {Object.entries(groupedAvailable).map(([date, matches]) => (
+              <div className="pl-day" key={date}>
+                <h3 className="pl-day-title">{getDayLabel(date)}</h3>
+                <div className="pl-list">{matches.map(renderAvailableCard)}</div>
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+      {sheet && (
         <div
-          className="join-modal-overlay"
+          className="pl-sheet-overlay"
           onMouseDown={(event) => {
-            if (
-              event.target === event.currentTarget &&
-              actionLoadingId !== selectedMatchToJoin.id
-            ) {
-              setSelectedMatchToJoin(null);
+            if (event.target === event.currentTarget && actionLoadingId === null) {
+              setSheet(null);
             }
           }}
         >
           <div
-            className="join-modal-card join-modal-simple"
+            className="pl-sheet"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="join-match-heading"
+            aria-labelledby="pl-sheet-title"
           >
-            <span className="section-kicker">
-              {t.openMatches?.joinModalKicker || joinCopy.kicker}
-            </span>
-
-            <h2 id="join-match-heading">
-              {t.openMatches?.joinModalTitle || joinCopy.title}
+            <span className="pl-sheet-handle" aria-hidden="true" />
+            <h2 id="pl-sheet-title">
+              {sheet.action === "join" ? tp.sheetJoinTitle : tp.sheetLeaveTitle}
             </h2>
-
-            <div className="join-modal-details">
-              <div>
-                <strong>{t.openMatches?.level || joinCopy.level}</strong>
-                <span>{selectedMatchToJoin.level}</span>
-              </div>
-              <div>
-                <strong>{t.openMatches?.club || joinCopy.club}</strong>
-                <span>{selectedMatchToJoin.club}</span>
-              </div>
-              <div>
-                <strong>{t.openMatches?.date || joinCopy.date}</strong>
-                <span>{formatDate(selectedMatchToJoin.match_date)}</span>
-              </div>
-              <div>
-                <strong>{t.openMatches?.time || joinCopy.time}</strong>
-                <span>{getMatchTimeRange(selectedMatchToJoin.match_time)}</span>
-              </div>
-              <div className="join-modal-players-detail">
-                <strong>{t.openMatches?.players || joinCopy.players}</strong>
+            <div className="pl-sheet-match">
+              {renderTime(sheet.match, true)}
+              <div className="pl-sheet-info">
+                <strong>{sheet.match.club}</strong>
                 <span>
-                  {selectedMatchToJoin.players_count ??
-                    selectedMatchToJoin.players?.length ??
-                    0}
-                  /{selectedMatchToJoin.max_players ?? 4}
+                  {getLevelText(t, sheet.match.level)}
+                  {" ·"} {sheet.match.players_count ?? sheet.match.players?.length ?? 0}/
+                  {sheet.match.max_players ?? 4} {tp.players}
                 </span>
               </div>
             </div>
-
-            <div className="join-modal-actions">
+            <p className="pl-sheet-note">
+              {sheet.action === "join" ? tp.sheetJoinNote : tp.sheetLeaveNote}
+            </p>
+            <div className="pl-sheet-actions">
               <button
                 type="button"
-                className="secondary-button"
-                onClick={() => setSelectedMatchToJoin(null)}
-                disabled={actionLoadingId === selectedMatchToJoin.id}
+                className="pd-btn ghost"
+                onClick={() => setSheet(null)}
+                disabled={actionLoadingId !== null}
               >
-                {t.openMatches?.cancel || joinCopy.cancel}
+                {tp.cancel}
               </button>
               <button
                 type="button"
-                className="primary-button"
-                onClick={confirmJoinMatch}
-                disabled={actionLoadingId === selectedMatchToJoin.id}
+                className={`pd-btn ${sheet.action === "join" ? "primary" : "danger"}`}
+                onClick={runAction}
+                disabled={actionLoadingId !== null}
+                autoFocus
               >
-                {actionLoadingId === selectedMatchToJoin.id
-                  ? t.openMatches?.joining || joinCopy.joining
-                  : t.openMatches?.confirmJoin || joinCopy.join}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {selectedMatchToLeave && (
-        <div className="join-modal-overlay">
-          <div className="join-modal-card leave-modal-card">
-            <div className="join-modal-icon leave-modal-icon">⚠️</div>
-
-            <span>{t.openMatches?.leaveModalKicker || leaveCopy.kicker}</span>
-
-            <h2>{t.openMatches?.leaveModalTitle || leaveCopy.title}</h2>
-
-            <div className="join-modal-details">
-              <div>
-                <strong>{t.openMatches?.level || joinCopy.level}</strong>
-                <span>{selectedMatchToLeave.level}</span>
-              </div>
-
-              <div>
-                <strong>{t.openMatches?.club || joinCopy.club}</strong>
-                <span>{selectedMatchToLeave.club}</span>
-              </div>
-
-              <div>
-                <strong>{t.openMatches?.date || joinCopy.date}</strong>
-                <span>{formatDate(selectedMatchToLeave.match_date)}</span>
-              </div>
-
-              <div>
-                <strong>{t.openMatches?.time || joinCopy.time}</strong>
-                <span>{getMatchTimeRange(selectedMatchToLeave.match_time)}</span>
-              </div>
-            </div>
-
-            <p>{t.openMatches?.leaveModalText || leaveCopy.description}</p>
-
-            <div className="join-modal-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setSelectedMatchToLeave(null)}
-                disabled={actionLoadingId === selectedMatchToLeave.id}
-              >
-                {t.openMatches?.cancel || joinCopy.cancel}
-              </button>
-
-              <button
-                type="button"
-                className="primary-button leave-confirm-button"
-                onClick={confirmLeaveMatch}
-                disabled={actionLoadingId === selectedMatchToLeave.id}
-              >
-                {actionLoadingId === selectedMatchToLeave.id
-                  ? (t.openMatches?.leaving || leaveCopy.leaving)
-                  : (t.openMatches?.confirmLeave || leaveCopy.confirm)}
+                {actionLoadingId !== null
+                  ? sheet.action === "join"
+                    ? tp.joining
+                    : tp.leaving
+                  : sheet.action === "join"
+                    ? tp.confirmJoin
+                    : tp.confirmLeave}
               </button>
             </div>
           </div>

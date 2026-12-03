@@ -4,13 +4,8 @@ import { translations } from "../../i18n/translations";
 
 export const AdminRules = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
-
-  const [language, setLanguage] = useState(
-    localStorage.getItem("language") || "es"
-  );
-
+  const [language, setLanguage] = useState(localStorage.getItem("language") || "es");
   const t = translations[language] || translations.es;
-
   const [formData, setFormData] = useState({
     title: "",
     content: "",
@@ -20,16 +15,12 @@ export const AdminRules = () => {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
   const loadRules = async () => {
     try {
       setLoading(true);
       setError("");
-
       const data = await authFetch(`${backendUrl}/api/rules`);
-
       if (!data) return;
-
       setFormData({
         title: data.title || "",
         content: data.content || "",
@@ -45,22 +36,18 @@ export const AdminRules = () => {
   useEffect(() => {
     loadRules();
   }, []);
-
   useEffect(() => {
     const handleLanguageChanged = () => {
       setLanguage(localStorage.getItem("language") || "es");
     };
 
     window.addEventListener("languageChanged", handleLanguageChanged);
-
     return () => {
       window.removeEventListener("languageChanged", handleLanguageChanged);
     };
   }, []);
-
   const handleChange = (event) => {
     const { name, value } = event.target;
-
     setFormData({
       ...formData,
       [name]: value,
@@ -69,7 +56,6 @@ export const AdminRules = () => {
 
   const getRulesPreview = () => {
     if (!formData.content.trim()) return [];
-
     return formData.content
       .split(/\n\s*\n/)
       .map((rule) => rule.trim())
@@ -78,10 +64,8 @@ export const AdminRules = () => {
 
   const saveRules = async (event) => {
     event.preventDefault();
-
     setMessage("");
     setError("");
-
     if (!formData.title.trim()) {
       setError(t.adminRules.titleRequired);
       return;
@@ -94,7 +78,6 @@ export const AdminRules = () => {
 
     try {
       setSaving(true);
-
       const data = await authFetch(`${backendUrl}/api/admin/rules`, {
         method: "PUT",
         headers: {
@@ -107,7 +90,6 @@ export const AdminRules = () => {
       });
 
       if (!data) return;
-
       setMessage(t.adminRules.saveSuccess);
     } catch (error) {
       console.error(error);
@@ -118,27 +100,21 @@ export const AdminRules = () => {
   };
 
   const rulesPreview = getRulesPreview();
-
   return (
     <section className="admin-page">
       <div className="admin-hero">
         <div>
           <span className="section-kicker">{t.adminRules.heroKicker}</span>
-
           <h1>{t.adminRules.title}</h1>
-
           <p>{t.adminRules.description}</p>
         </div>
-
         <div className="admin-hero-card">
           <span>{t.adminRules.heroCardTitle}</span>
           <strong>📋</strong>
         </div>
       </div>
-
       {message && <div className="success-message">{message}</div>}
       {error && <div className="error-message">{error}</div>}
-
       {loading ? (
         <div className="admin-state">
           <p>{t.adminRules.loading}</p>
@@ -149,16 +125,12 @@ export const AdminRules = () => {
             <div className="admin-rules-form-header">
               <div>
                 <span className="section-kicker">{t.adminRules.editKicker}</span>
-
                 <h2>{t.adminRules.editTitle}</h2>
-
                 <p>{t.adminRules.editDescription}</p>
               </div>
             </div>
-
             <div className="form-group">
               <label>{t.adminRules.titleLabel}</label>
-
               <input
                 type="text"
                 name="title"
@@ -167,10 +139,8 @@ export const AdminRules = () => {
                 placeholder={t.adminRules.titlePlaceholder}
               />
             </div>
-
             <div className="form-group">
               <label>{t.adminRules.contentLabel}</label>
-
               <textarea
                 name="content"
                 value={formData.content}
@@ -179,7 +149,6 @@ export const AdminRules = () => {
                 rows="18"
               />
             </div>
-
             <div className="admin-rules-footer">
               <div>
                 <span>
@@ -189,23 +158,15 @@ export const AdminRules = () => {
                   {rulesPreview.length} {t.adminRules.blocksDetected}
                 </span>
               </div>
-
-              <button
-                className="upload-result-submit-btn"
-                type="submit"
-                disabled={saving}
-              >
+              <button className="upload-result-submit-btn" type="submit" disabled={saving}>
                 {saving ? t.adminRules.saving : t.adminRules.save}
               </button>
             </div>
           </form>
-
           <aside className="admin-rules-side-panel">
             <div className="admin-rules-help-card">
               <span className="section-kicker">{t.adminRules.formatKicker}</span>
-
               <h3>{t.adminRules.formatTitle}</h3>
-
               <div>
                 <span>{t.adminRules.formatLine1}</span>
                 <span>{t.adminRules.formatLine2}</span>
@@ -213,16 +174,11 @@ export const AdminRules = () => {
                 <span>{t.adminRules.formatLine4}</span>
               </div>
             </div>
-
             <div className="admin-rules-preview-card">
               <span className="section-kicker">{t.adminRules.previewKicker}</span>
-
               <h3>{formData.title || t.adminRules.previewTitleFallback}</h3>
-
               {rulesPreview.length === 0 ? (
-                <p className="admin-rules-preview-empty">
-                  {t.adminRules.previewEmpty}
-                </p>
+                <p className="admin-rules-preview-empty">{t.adminRules.previewEmpty}</p>
               ) : (
                 <div className="admin-rules-preview-list">
                   {rulesPreview.slice(0, 5).map((rule, index) => (
@@ -233,10 +189,10 @@ export const AdminRules = () => {
                   ))}
                 </div>
               )}
-
               {rulesPreview.length > 5 && (
                 <p className="admin-rules-preview-more">
-                  + {rulesPreview.length - 5} {t.adminRules.moreRules}
+                  {"+ "}
+                  {rulesPreview.length - 5} {t.adminRules.moreRules}
                 </p>
               )}
             </div>

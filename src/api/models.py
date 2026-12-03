@@ -3,6 +3,14 @@ from datetime import datetime
 
 db = SQLAlchemy()
 
+# Partidos mínimos para que el porcentaje de victorias cuente en el ranking.
+# Con menos, el jugador aparece como "incompleto" al final del ranking.
+MIN_MATCHES_TO_RANK = 7
+
+# Precio de la inscripción por temporada (en céntimos).
+SEASON_PRICE_CENTS = 4000
+
+
 
 class User(db.Model):
     __tablename__ = "users"
@@ -29,6 +37,11 @@ class User(db.Model):
     privacy_accepted = db.Column(db.Boolean, default=False)
     privacy_accepted_at = db.Column(db.DateTime, nullable=True)
 
+    # El jugador puede desactivar los avisos por email desde su perfil.
+    email_notifications = db.Column(
+        db.Boolean, default=True, nullable=False, server_default=db.true()
+    )
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     profile = db.relationship(
@@ -49,6 +62,7 @@ class User(db.Model):
             "instagram": self.instagram,
             "profile_image": self.profile_image,
             "is_admin": self.is_admin,
+            "email_notifications": self.email_notifications is not False,
             "terms_accepted": self.terms_accepted,
             "terms_accepted_at": (
                 self.terms_accepted_at.isoformat() if self.terms_accepted_at else None
@@ -88,6 +102,10 @@ class PlayerProfile(db.Model):
             return 0
         return round((self.wins / self.matches_played) * 100)
 
+    def is_ranked(self):
+        return (self.matches_played or 0) >= MIN_MATCHES_TO_RANK
+
+
     def serialize(self):
         return {
             "id": self.id,
@@ -108,7 +126,17 @@ class PlayerProfile(db.Model):
             "points": self.points,
             "win_percentage": self.win_percentage(),
             "created_at": self.created_at.isoformat() if self.created_at else None,
+            "is_ranked": self.is_ranked(),
+            "min_matches_to_rank": MIN_MATCHES_TO_RANK,
+            "matches_to_rank": max(0, MIN_MATCHES_TO_RANK - (self.matches_played or 0)),
         }
+
+    def serialize_public(self):
+        """Lo que ven los demás jugadores: sin email ni teléfono."""
+        data = self.serialize()
+        data.pop("email", None)
+        data.pop("phone", None)
+        return data
 
 
 class Season(db.Model):
@@ -122,6 +150,13 @@ class Season(db.Model):
 
     is_active = db.Column(db.Boolean, default=False)
     is_closed = db.Column(db.Boolean, default=False)
+
+    price_cents = db.Column(
+        db.Integer,
+        default=SEASON_PRICE_CENTS,
+        nullable=False,
+        server_default=str(SEASON_PRICE_CENTS),
+    )
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     closed_at = db.Column(db.DateTime, nullable=True)
@@ -142,8 +177,55 @@ class Season(db.Model):
             "end_date": self.end_date.isoformat() if self.end_date else None,
             "is_active": self.is_active,
             "is_closed": self.is_closed,
+            "price_cents": self.price_cents,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "closed_at": self.closed_at.isoformat() if self.closed_at else None,
+        }
+
+
+class SeasonRegistration(db.Model):
+    """Inscripción (y pago) de un jugador en una temporada."""
+
+    __tablename__ = "season_registrations"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "season_id", "profile_id", name="uq_registration_season_profile"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    season_id = db.Column(db.Integer, db.ForeignKey("seasons.id"), nullable=False)
+    profile_id = db.Column(
+        db.Integer, db.ForeignKey("player_profiles.id"), nullable=False
+    )
+
+    # pending = apuntado, esperando el pago · paid = inscrito
+    status = db.Column(db.String(20), default="pending", nullable=False)
+    # card · bizum · cash · transfer
+    method = db.Column(db.String(20), nullable=True)
+    amount_cents = db.Column(db.Integer, default=0)
+
+    stripe_session_id = db.Column(db.String(255), nullable=True)
+
+    paid_at = db.Column(db.DateTime, nullable=True)
+    marked_paid_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    season = db.relationship("Season", foreign_keys=[season_id])
+    profile = db.relationship("PlayerProfile", foreign_keys=[profile_id])
+
+    def serialize(self):
+        return {
+            "id": self.id,
+            "season_id": self.season_id,
+            "profile_id": self.profile_id,
+            "status": self.status,
+            "method": self.method,
+            "amount_cents": self.amount_cents or 0,
+            "paid_at": self.paid_at.isoformat() if self.paid_at else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 
 
@@ -232,12 +314,12 @@ class Match(db.Model):
             "season": self.season.name if self.season else None,
             "level": self.level,
             "team_a": [
-                self.team_a_player_1.serialize(),
-                self.team_a_player_2.serialize(),
+                self.team_a_player_1.serialize_public(),
+                self.team_a_player_2.serialize_public(),
             ],
             "team_b": [
-                self.team_b_player_1.serialize(),
-                self.team_b_player_2.serialize(),
+                self.team_b_player_1.serialize_public(),
+                self.team_b_player_2.serialize_public(),
             ],
             "score": self.score,
             "winner_team": self.winner_team,
@@ -247,19 +329,19 @@ class Match(db.Model):
             "submitted_by": self.submitted_by.nickname if self.submitted_by else None,
             "submitted_by_profile_id": self.submitted_by_profile_id,
             "submitted_by_profile": (
-                self.submitted_by_profile.serialize()
+                self.submitted_by_profile.serialize_public()
                 if self.submitted_by_profile
                 else None
             ),
             "confirmed_by_profile_id": self.confirmed_by_profile_id,
             "confirmed_by_profile": (
-                self.confirmed_by_profile.serialize()
+                self.confirmed_by_profile.serialize_public()
                 if self.confirmed_by_profile
                 else None
             ),
             "rejected_by_profile_id": self.rejected_by_profile_id,
             "rejected_by_profile": (
-                self.rejected_by_profile.serialize()
+                self.rejected_by_profile.serialize_public()
                 if self.rejected_by_profile
                 else None
             ),
@@ -316,6 +398,8 @@ class SeasonRankingSnapshot(db.Model):
             "points": self.points,
             "win_percentage": self.win_percentage,
             "created_at": self.created_at.isoformat() if self.created_at else None,
+            "is_ranked": (self.matches_played or 0) >= MIN_MATCHES_TO_RANK,
+            "min_matches_to_rank": MIN_MATCHES_TO_RANK,
         }
 
 
@@ -426,12 +510,12 @@ class OpenMatch(db.Model):
             "players_count": len(self.players) if self.players else 0,
             "players": [player.serialize() for player in self.players],
             "team_a": [
-                self.team_a_player_1.serialize() if self.team_a_player_1 else None,
-                self.team_a_player_2.serialize() if self.team_a_player_2 else None,
+                self.team_a_player_1.serialize_public() if self.team_a_player_1 else None,
+                self.team_a_player_2.serialize_public() if self.team_a_player_2 else None,
             ],
             "team_b": [
-                self.team_b_player_1.serialize() if self.team_b_player_1 else None,
-                self.team_b_player_2.serialize() if self.team_b_player_2 else None,
+                self.team_b_player_1.serialize_public() if self.team_b_player_1 else None,
+                self.team_b_player_2.serialize_public() if self.team_b_player_2 else None,
             ],
             "result_match_id": self.result_match_id,
             "has_result": self.result_match_id is not None,
@@ -463,7 +547,7 @@ class OpenMatchPlayer(db.Model):
             "id": self.id,
             "open_match_id": self.open_match_id,
             "player_profile_id": self.player_profile_id,
-            "player": self.player_profile.serialize() if self.player_profile else None,
+            "player": self.player_profile.serialize_public() if self.player_profile else None,
             "joined_at": self.joined_at.isoformat() if self.joined_at else None,
         }
 

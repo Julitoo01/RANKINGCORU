@@ -1,277 +1,178 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { authFetch } from "../utils/authFetch";
-import { getMatchTimeRange } from "../utils/time";
+import { translations } from "../i18n/translations";
+import {
+  IconAlert,
+  IconBell,
+  IconCheck,
+  IconEuro,
+  IconPen,
+  IconPlay,
+  IconRanking,
+  IconUsers,
+} from "../components/icons";
 
+const TYPES = {
+  open_match_created: { icon: IconPlay, tone: "blue", to: "/open-matches" },
+  open_match_joined: { icon: IconUsers, tone: "blue", to: "/open-matches" },
+  open_match_closed: { icon: IconCheck, tone: "green", to: "/open-matches" },
+  match_validation_pending: { icon: IconPen, tone: "amber", to: "/matches" },
+  match_validated: { icon: IconRanking, tone: "green", to: "/profile" },
+  match_validation_rejected: { icon: IconAlert, tone: "red", to: "/matches" },
+  registration_paid: { icon: IconEuro, tone: "green", to: "/profile" },
+};
+
+const DEFAULT_TYPE = { icon: IconBell, tone: "blue", to: null };
 export const Notifications = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
-
-  const [notifications, setNotifications] = useState([]);
+  const navigate = useNavigate();
+  const [language, setLanguage] = useState(localStorage.getItem("language") || "es");
+  const t = translations[language] || translations.es;
+  const tn = t.notificationsCenter;
+  const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [actionLoadingId, setActionLoadingId] = useState(null);
-  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const loadNotifications = async () => {
+  useEffect(() => {
+    const onLanguage = () => setLanguage(localStorage.getItem("language") || "es");
+    window.addEventListener("languageChanged", onLanguage);
+    return () => window.removeEventListener("languageChanged", onLanguage);
+  }, []);
+  const load = async () => {
     try {
       setLoading(true);
       setError("");
-
-      const data = await authFetch(`${backendUrl}/api/notifications`);
-
-      if (!data) {
-        setNotifications([]);
-        return;
-      }
-
-      setNotifications(data);
+      const data = await authFetch(`${backendUrl}/api/notifications?all=1`);
+      setItems(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error(error);
-      setError(error.message || "Error al cargar notificaciones");
+      setError(error.message || tn.loadError);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadNotifications();
+    load();
   }, []);
-
-  const handleMarkAsRead = async (notificationId) => {
+  const markAllRead = async () => {
     try {
-      setActionLoadingId(notificationId);
-      setMessage("");
-      setError("");
-
-      const data = await authFetch(
-        `${backendUrl}/api/notifications/${notificationId}/read`,
-        {
-          method: "PUT",
-        }
-      );
-
-      if (!data) return;
-
-      setNotifications((currentNotifications) =>
-        currentNotifications.filter(
-          (notification) => notification.id !== notificationId
-        )
-      );
-
+      setBusy(true);
+      await authFetch(`${backendUrl}/api/notifications/read-all`, { method: "PUT" });
+      setItems((previous) => previous.map((item) => ({ ...item, is_read: true })));
       window.dispatchEvent(new Event("notificationsUpdated"));
-
-      setMessage("Notificación marcada como leída.");
     } catch (error) {
       console.error(error);
-      setError(error.message || "Error al marcar la notificación como leída");
+      setError(error.message || tn.updateError);
     } finally {
-      setActionLoadingId(null);
+      setBusy(false);
     }
   };
 
-  const handleJoinOpenMatch = async (notification) => {
-    try {
-      const openMatchId = notification.open_match_id;
-
-      if (!openMatchId) {
-        setError("No se ha encontrado el partido asociado a esta notificación.");
-        return;
+  const openItem = async (item) => {
+    const type = TYPES[item.notification_type] || DEFAULT_TYPE;
+    if (!item.is_read) {
+      setItems((previous) =>
+        previous.map((other) => (other.id === item.id ? { ...other, is_read: true } : other)),
+      );
+      try {
+        await authFetch(`${backendUrl}/api/notifications/${item.id}/read`, { method: "PUT" });
+        window.dispatchEvent(new Event("notificationsUpdated"));
+      } catch (error) {
+        console.error(error);
       }
-
-      setActionLoadingId(notification.id);
-      setMessage("");
-      setError("");
-
-      const data = await authFetch(
-        `${backendUrl}/api/open-matches/${openMatchId}/join`,
-        {
-          method: "POST",
-        }
-      );
-
-      if (!data) return;
-
-      await authFetch(
-        `${backendUrl}/api/notifications/${notification.id}/read`,
-        {
-          method: "PUT",
-        }
-      );
-
-      setNotifications((currentNotifications) =>
-        currentNotifications.filter((item) => item.id !== notification.id)
-      );
-
-      window.dispatchEvent(new Event("notificationsUpdated"));
-
-      setMessage("Te has apuntado al partido correctamente.");
-    } catch (error) {
-      console.error(error);
-      setError(error.message || "Error al apuntarte al partido");
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
-  const getNotificationIcon = (notificationType) => {
-    if (notificationType === "open_match_created") return "🎾";
-    if (notificationType === "open_match_joined") return "👥";
-    if (notificationType === "open_match_closed") return "✅";
-
-    return "🔔";
-  };
-
-  const formatOpenMatchDate = (openMatch) => {
-    if (!openMatch?.match_date) return "-";
-
-    const date = new Date(`${openMatch.match_date}T00:00:00`);
-
-    if (Number.isNaN(date.getTime())) {
-      return openMatch.match_date;
     }
 
-    return date.toLocaleDateString("es-ES", {
-      day: "2-digit",
+    if (type.to) navigate(type.to);
+  };
+
+  const timeAgo = (iso) => {
+    if (!iso) return "";
+    const raw = String(iso);
+    const date = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(raw) ? raw : `${raw}Z`);
+    if (Number.isNaN(date.getTime())) return "";
+    const seconds = Math.round((date.getTime() - Date.now()) / 1e3);
+    const abs = Math.abs(seconds);
+    const rtf = new Intl.RelativeTimeFormat(language === "es" ? "es" : "en", { numeric: "auto" });
+    if (abs < 60) return tn.justNow;
+    if (abs < 3600) return rtf.format(Math.round(seconds / 60), "minute");
+    if (abs < 86400) return rtf.format(Math.round(seconds / 3600), "hour");
+    if (abs < 7 * 86400) return rtf.format(Math.round(seconds / 86400), "day");
+    return date.toLocaleDateString(language === "es" ? "es-ES" : "en-GB", {
+      day: "numeric",
       month: "short",
     });
   };
 
-  const getPlayersText = (openMatch) => {
-    const playersCount = openMatch?.players_count ?? 0;
-    const maxPlayers = openMatch?.max_players ?? 4;
-
-    return `${playersCount}/${maxPlayers}`;
-  };
-
-  const canJoinFromNotification = (notification) => {
-    const openMatch = notification.open_match;
-
-    if (!openMatch) return false;
-
+  const unread = items.filter((item) => !item.is_read);
+  const read = items.filter((item) => item.is_read);
+  const renderItem = (item) => {
+    const type = TYPES[item.notification_type] || DEFAULT_TYPE;
+    const Icon = type.icon;
     return (
-      notification.notification_type === "open_match_created" &&
-      openMatch.status === "open" &&
-      !openMatch.has_result &&
-      openMatch.players_count < openMatch.max_players
+      <li key={item.id}>
+        <button
+          type="button"
+          className={`nt-item ${item.is_read ? "" : "is-unread"}`}
+          onClick={() => openItem(item)}
+        >
+          <span className={`nt-icon tone-${type.tone}`}>
+            <Icon />
+          </span>
+          <span className="nt-body">
+            <span className="nt-title-row">
+              <strong>{item.title}</strong>
+              <time>{timeAgo(item.created_at)}</time>
+            </span>
+            <span className="nt-message">{item.message}</span>
+          </span>
+          {!item.is_read && <span className="nt-dot" aria-label={tn.unread} />}
+        </button>
+      </li>
     );
   };
 
   return (
-    <section className="notifications-page">
-      <div className="notifications-hero minimal">
-        <div>
-          <span className="section-kicker">Avisos</span>
-
-          <h1>Notificaciones</h1>
-
-          <p>Partidos nuevos y avisos importantes de tu ranking.</p>
+    <section className="rk-page nt-page">
+      <header className="rk-header">
+        <div className="rk-title">
+          <h1>{tn.title}</h1>
+          {!loading && (
+            <p>
+              {unread.length === 0
+                ? tn.allRead
+                : unread.length === 1
+                  ? tn.oneUnread
+                  : tn.nUnread.replace("{n}", unread.length)}
+            </p>
+          )}
         </div>
-
-        <div className="notifications-counter-card">
-          <strong>{notifications.length}</strong>
-          <span>Pendientes</span>
-        </div>
-      </div>
-
-      {message && <div className="success-message">{message}</div>}
+        {unread.length > 0 && (
+          <button type="button" className="pd-btn ghost" onClick={markAllRead} disabled={busy}>
+            {tn.markAllRead}
+          </button>
+        )}
+      </header>
       {error && <div className="error-message">{error}</div>}
-
-      {loading && (
-        <div className="notifications-empty minimal">
-          <h2>Cargando notificaciones...</h2>
+      {loading && <p className="rk-state">{tn.loading}</p>}
+      {!loading && items.length === 0 && (
+        <div className="rk-state rk-empty">
+          <strong>{tn.emptyTitle}</strong>
+          <p>{tn.emptyText}</p>
         </div>
       )}
-
-      {!loading && notifications.length === 0 && (
-        <div className="notifications-empty minimal">
-          <div className="notifications-empty-icon">🔔</div>
-
-          <h2>No tienes avisos pendientes</h2>
-
-          <p>Cuando haya nuevos partidos, aparecerán aquí.</p>
-        </div>
+      {!loading && unread.length > 0 && (
+        <section className="nt-group" aria-labelledby="nt-new">
+          <h2 id="nt-new">{tn.newTitle}</h2>
+          <ul className="nt-list">{unread.map(renderItem)}</ul>
+        </section>
       )}
-
-      {!loading && notifications.length > 0 && (
-        <div className="notifications-minimal-list">
-          {notifications.map((notification) => {
-            const openMatch = notification.open_match;
-            const canJoin = canJoinFromNotification(notification);
-
-            return (
-              <article
-                key={notification.id}
-                className="notification-minimal-card"
-              >
-                <div className="notification-minimal-content">
-                  <div className="notification-minimal-icon">
-                    {getNotificationIcon(notification.notification_type)}
-                  </div>
-
-                  <div>
-                    {openMatch ? (
-                      <p className="notification-main-text">
-                        Partido en{" "}
-                        <strong>
-                          {openMatch.club || "club no indicado"}
-                        </strong>
-                        . Día{" "}
-                        <strong>{formatOpenMatchDate(openMatch)}</strong> de{" "}
-                        <strong>
-                          {getMatchTimeRange(openMatch.match_time)}
-                        </strong>
-                        . Apuntados{" "}
-                        <strong>{getPlayersText(openMatch)}</strong>.
-                      </p>
-                    ) : (
-                      <p className="notification-main-text">
-                        {notification.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="notification-minimal-actions">
-                  {canJoin && (
-                    <button
-                      className="notification-main-btn"
-                      type="button"
-                      onClick={() => handleJoinOpenMatch(notification)}
-                      disabled={actionLoadingId === notification.id}
-                    >
-                      {actionLoadingId === notification.id
-                        ? "Apuntando..."
-                        : "Apuntarme"}
-                    </button>
-                  )}
-
-                  {!canJoin && (
-                    <button
-                      className="notification-main-btn"
-                      type="button"
-                      onClick={() => handleMarkAsRead(notification.id)}
-                      disabled={actionLoadingId === notification.id}
-                    >
-                      {actionLoadingId === notification.id
-                        ? "Procesando..."
-                        : "Entendido"}
-                    </button>
-                  )}
-
-                  {canJoin && (
-                    <button
-                      className="notification-light-btn"
-                      type="button"
-                      onClick={() => handleMarkAsRead(notification.id)}
-                      disabled={actionLoadingId === notification.id}
-                    >
-                      Marcar como leída
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
+      {!loading && read.length > 0 && (
+        <section className="nt-group" aria-labelledby="nt-old">
+          <h2 id="nt-old">{tn.earlierTitle}</h2>
+          <ul className="nt-list">{read.map(renderItem)}</ul>
+        </section>
       )}
     </section>
   );

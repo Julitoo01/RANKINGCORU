@@ -3,8 +3,8 @@ import {
   createRoutesFromElements,
   Route,
   Navigate,
+  createBrowserRouter,
 } from "react-router-dom";
-
 import { Layout } from "./pages/Layout";
 import { Home } from "./pages/Home";
 import { Register } from "./pages/Register";
@@ -14,25 +14,26 @@ import { Matches } from "./pages/Matches";
 import { UploadResult } from "./pages/UploadResult";
 import { Rules } from "./pages/Rules";
 import { Profile } from "./pages/Profile";
-
+import { PlayerProfile } from "./pages/PlayerProfile";
+import { Notifications } from "./pages/Notifications";
+import { Terms } from "./pages/Terms";
+import { Privacy } from "./pages/Privacy";
 import { Admin } from "./pages/admin/Admin";
 import { AdminPlayers } from "./pages/admin/AdminPlayers";
+import { AdminRegistrations } from "./pages/admin/AdminRegistrations";
 import { AdminMatches } from "./pages/admin/AdminMatches";
 import { AdminRules } from "./pages/admin/AdminRules";
-
 import { AdminOpenMatches } from "./pages/AdminOpenMatches";
 import { OpenMatches } from "./pages/OpenMatches";
 
 const getStoredUser = () => {
   const storedUser = localStorage.getItem("user");
-
   try {
     if (storedUser && storedUser !== "undefined") {
       return JSON.parse(storedUser);
     }
   } catch (error) {
     console.error("Error leyendo user de localStorage:", error);
-
     localStorage.removeItem("user");
     localStorage.removeItem("token");
     localStorage.removeItem("profile");
@@ -44,7 +45,6 @@ const getStoredUser = () => {
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem("token");
   const user = getStoredUser();
-
   if (!token || !user) {
     return <Navigate to="/" replace />;
   }
@@ -55,7 +55,6 @@ const ProtectedRoute = ({ children }) => {
 const AdminRoute = ({ children }) => {
   const token = localStorage.getItem("token");
   const user = getStoredUser();
-
   if (!token || !user) {
     return <Navigate to="/" replace />;
   }
@@ -69,21 +68,12 @@ const AdminRoute = ({ children }) => {
 
 export const router = createBrowserRouter(
   createRoutesFromElements(
-    <Route
-      path="/"
-      element={<Layout />}
-      errorElement={<h1>Not found!</h1>}
-    >
-      {/* PÁGINAS PÚBLICAS */}
-
+    <Route path="/" element={<Layout />} errorElement={<h1>Not found!</h1>}>
       <Route index element={<Home />} />
-
       <Route path="register" element={<Register />} />
-
       <Route path="login" element={<Login />} />
-
-      {/* PÁGINAS DE JUGADORES */}
-
+      <Route path="terms" element={<Terms />} />
+      <Route path="privacy" element={<Privacy />} />
       <Route
         path="ranking"
         element={
@@ -92,7 +82,6 @@ export const router = createBrowserRouter(
           </ProtectedRoute>
         }
       />
-
       <Route
         path="open-matches"
         element={
@@ -101,7 +90,6 @@ export const router = createBrowserRouter(
           </ProtectedRoute>
         }
       />
-
       <Route
         path="matches"
         element={
@@ -110,7 +98,6 @@ export const router = createBrowserRouter(
           </ProtectedRoute>
         }
       />
-
       <Route
         path="rules"
         element={
@@ -119,7 +106,6 @@ export const router = createBrowserRouter(
           </ProtectedRoute>
         }
       />
-
       <Route
         path="upload-result"
         element={
@@ -128,7 +114,6 @@ export const router = createBrowserRouter(
           </ProtectedRoute>
         }
       />
-
       <Route
         path="profile"
         element={
@@ -137,20 +122,22 @@ export const router = createBrowserRouter(
           </ProtectedRoute>
         }
       />
-
-      {/* NOTIFICACIONES INTEGRADAS EN JUGAR */}
-
+      <Route
+        path="player/:playerId"
+        element={
+          <ProtectedRoute>
+            <PlayerProfile />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="notifications"
         element={
           <ProtectedRoute>
-            <Navigate to="/open-matches" replace />
+            <Notifications />
           </ProtectedRoute>
         }
       />
-
-      {/* PANEL ADMINISTRADOR */}
-
       <Route
         path="admin"
         element={
@@ -159,7 +146,6 @@ export const router = createBrowserRouter(
           </AdminRoute>
         }
       />
-
       <Route
         path="admin/players"
         element={
@@ -168,7 +154,14 @@ export const router = createBrowserRouter(
           </AdminRoute>
         }
       />
-
+      <Route
+        path="admin/registrations"
+        element={
+          <AdminRoute>
+            <AdminRegistrations />
+          </AdminRoute>
+        }
+      />
       <Route
         path="admin/matches"
         element={
@@ -177,7 +170,6 @@ export const router = createBrowserRouter(
           </AdminRoute>
         }
       />
-
       <Route
         path="admin/open-matches"
         element={
@@ -186,7 +178,6 @@ export const router = createBrowserRouter(
           </AdminRoute>
         }
       />
-
       <Route
         path="admin/rules"
         element={
@@ -195,10 +186,7 @@ export const router = createBrowserRouter(
           </AdminRoute>
         }
       />
-
-      {/* RUTA NO ENCONTRADA */}
-
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Route>
-  )
+    </Route>,
+  ),
 );
