@@ -1,81 +1,146 @@
-# WebApp boilerplate with React JS and Flask API
+<h1 align="center">🎾 Fuera de Pista · Ranking de pádel</h1>
 
-Build web applications using React.js for the front end and python/flask for your backend API.
+<p align="center">
+  Aplicación web full-stack para organizar una liga social de pádel en A Coruña:<br/>
+  ranking por niveles, partidos abiertos, resultados validados por los rivales e inscripción por temporadas.
+</p>
 
-- Documentation can be found here: https://4geeks.com/docs/start/react-flask-template
-- Here is a video on [how to use this template](https://www.loom.com/share/f37c6838b3f1496c95111e515e83dd9b)
-- Integrated with Pipenv for package managing.
-- Fast deployment to Render [in just a few steps here](https://4geeks.com/docs/start/deploy-to-render-com).
-- Use of .env file.
-- SQLAlchemy integration for database abstraction.
+<p align="center">
+  <img src="https://img.shields.io/badge/React-18-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React"/>
+  <img src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite"/>
+  <img src="https://img.shields.io/badge/React_Router-6-CA4245?style=flat-square&logo=reactrouter&logoColor=white" alt="React Router"/>
+  <img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python"/>
+  <img src="https://img.shields.io/badge/Flask-000000?style=flat-square&logo=flask&logoColor=white" alt="Flask"/>
+  <img src="https://img.shields.io/badge/SQLAlchemy-D71F00?style=flat-square&logo=sqlalchemy&logoColor=white" alt="SQLAlchemy"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL"/>
+  <img src="https://img.shields.io/badge/JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white" alt="JWT"/>
+  <img src="https://img.shields.io/badge/Stripe-635BFF?style=flat-square&logo=stripe&logoColor=white" alt="Stripe"/>
+</p>
 
-### 1) Installation:
+---
 
-> If you use Github Codespaces (recommended) or Gitpod this template will already come with Python, Node and the Posgres Database installed. If you are working locally make sure to install Python 3.10, Node 
+## ✨ Funcionalidades
 
-It is recomended to install the backend first, make sure you have Python 3.10, Pipenv and a database engine (Posgress recomended)
+### Para los jugadores
+- **Registro rápido**: solo nombre, email, teléfono y contraseña. El resto (nivel, posición, foto, Instagram) se completa después desde el perfil.
+- **Ranking por niveles** (Iniciación, Bronce, Plata, Oro y Diamante) ordenado por porcentaje de victorias.
+  - El porcentaje solo cuenta a partir de **7 partidos jugados**. Con menos, el jugador aparece como *incompleto*, al final del ranking.
+- **Partidos abiertos**: un jugador crea un partido (club, día y hora) y los demás de su nivel se apuntan hasta completar los 4.
+- **Subida de resultados**: se escribe el marcador (`6-3/6-4`, `4-6 6-3 7-6`…) y la app **deduce el ganador** sola: gana quien se lleva 2 sets.
+- **Validación por los rivales**: el resultado no cuenta en el ranking hasta que un jugador del equipo contrario lo confirma.
+- **Perfil público** de cada jugador, con su posición en el nivel y los partidos de la temporada. Email y teléfono nunca se muestran a otros jugadores.
+- **Avisos** dentro de la web, con historial y opción de marcar todos como leídos. También se mandan por **email** si el jugador no los desactiva.
+- Interfaz en **español e inglés**.
 
-1. Install the python packages: `$ pipenv install`
-2. Create a .env file based on the .env.example: `$ cp .env.example .env`
-3. Install your database engine and create your database, depending on your database you have to create a DATABASE_URL variable with one of the possible values, make sure you replace the valudes with your database information:
+### Temporadas e inscripción
+- Temporadas **cuatrimestrales** fijas: enero–abril, mayo–agosto y septiembre–diciembre.
+- Inscripción de **40 € por temporada**:
+  - con **tarjeta**, mediante Stripe Checkout,
+  - o de forma **manual** (Bizum, transferencia o en mano), que confirma el administrador.
+- Solo los jugadores inscritos aparecen en el ranking y pueden jugar.
+- Al cerrar una temporada se guarda una **foto del ranking final** y empieza la siguiente.
 
-| Engine    | DATABASE_URL                                        |
-| --------- | --------------------------------------------------- |
-| SQLite    | sqlite:////test.db                                  |
-| MySQL     | mysql://username:password@localhost:port/example    |
-| Postgress | postgres://username:password@localhost:5432/example |
+### Panel de administración
+- Aprobar jugadores y asignarles nivel.
+- Gestionar inscripciones y pagos, con el total recaudado.
+- Revisar y anular partidos, y gestionar partidos abiertos.
+- Editar las reglas de la liga y cerrar temporadas.
 
-4. Migrate the migrations: `$ pipenv run migrate` (skip if you have not made changes to the models on the `./src/api/models.py`)
-5. Run the migrations: `$ pipenv run upgrade`
-6. Run the application: `$ pipenv run start`
+---
 
-> Note: Codespaces users can connect to psql by typing: `psql -h localhost -U gitpod example`
+## 🧱 Arquitectura
 
-### Undo a migration
-
-You are also able to undo a migration by running
-
-```sh
-$ pipenv run downgrade
+```
+┌────────────────────────┐        JSON + JWT        ┌──────────────────────────┐
+│  Frontend · React 18   │ ───────────────────────► │  API REST · Flask        │
+│  Vite + React Router   │ ◄─────────────────────── │  SQLAlchemy + Alembic    │
+└────────────────────────┘                          └────────────┬─────────────┘
+                                                                 │
+                                   ┌─────────────────────────────┼──────────────────────┐
+                                   ▼                             ▼                      ▼
+                             PostgreSQL                 Stripe Checkout          SMTP (emails)
 ```
 
-### Backend Populate Table Users
+- **Autenticación** con JWT. Rutas protegidas para jugadores y para administradores.
+- **Lógica de negocio en el backend**: el ranking se recalcula en el servidor a partir de los partidos confirmados.
+- **Misma regla de marcador en los dos lados**: `src/api/score.py` y `src/front/utils/score.js`. Así el formulario avisa antes de enviar y la API valida igualmente.
+- **Fechas en hora de España** (`Europe/Madrid`): los partidos se juegan en A Coruña.
 
-To insert test users in the database execute the following command:
+---
 
-```sh
-$ flask insert-test-users 5
+## 📁 Estructura
+
+```
+src/
+├── app.py                 # Arranque de Flask y servido del frontend
+├── api/
+│   ├── models.py          # Usuarios, perfiles, temporadas, inscripciones, partidos, avisos
+│   ├── routes.py          # Endpoints de la API
+│   ├── score.py           # Lectura del marcador y ganador
+│   ├── payments.py        # Stripe Checkout
+│   └── mailer.py          # Emails de aviso por SMTP
+└── front/
+    ├── routes.jsx         # Rutas de la app
+    ├── pages/             # Ranking, Partidos, Subir resultado, Perfil, Avisos, Admin…
+    ├── components/        # Navbar, tarjetas de partido, inscripción, resumen de temporada…
+    ├── utils/             # authFetch, horarios, marcador, avisos pendientes
+    └── i18n/              # Traducciones ES / EN
+migrations/                # Migraciones de base de datos (Alembic)
 ```
 
-And you will see the following message:
+---
 
+## 🚀 Puesta en marcha
+
+**Requisitos:** Python 3.10+, Pipenv, Node 20+ y PostgreSQL (o SQLite para pruebas).
+
+```bash
+# 1. Backend
+pipenv install
+cp .env.example .env          # y rellena DATABASE_URL y FLASK_APP_KEY
+pipenv run upgrade            # crea las tablas
+pipenv run start              # API en http://localhost:3001
+
+# 2. Frontend (en otra terminal)
+npm install
+npm run start                 # web en http://localhost:3000
 ```
-  Creating test users
-  test_user1@test.com created.
-  test_user2@test.com created.
-  test_user3@test.com created.
-  test_user4@test.com created.
-  test_user5@test.com created.
-  Users created successfully!
-```
 
-### **Important note for the database and the data inside it**
+### Variables de entorno
 
-Every Github codespace environment will have **its own database**, so if you're working with more people eveyone will have a different database and different records inside it. This data **will be lost**, so don't spend too much time manually creating records for testing, instead, you can automate adding records to your database by editing ```commands.py``` file inside ```/src/api``` folder. Edit line 32 function ```insert_test_data``` to insert the data according to your model (use the function ```insert_test_users``` above as an example). Then, all you need to do is run ```pipenv run insert-test-data```.
+| Variable | Obligatoria | Para qué sirve |
+|---|---|---|
+| `DATABASE_URL` | ✅ | Conexión a la base de datos |
+| `FLASK_APP_KEY` | ✅ | Clave secreta para firmar los tokens de sesión (JWT) |
+| `VITE_BACKEND_URL` | ✅ | URL de la API para el frontend |
+| `FRONTEND_URL` | Para pagos y emails | URL de la web, para volver tras pagar y para los enlaces de los emails |
+| `STRIPE_SECRET_KEY` | Opcional | Activa el pago con tarjeta. Sin ella, solo hay pago manual |
+| `MANUAL_PAYMENT_INSTRUCTIONS` | Opcional | Texto con los datos de Bizum o transferencia |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Opcional | Activan los avisos por email |
 
-### Front-End Manual Installation:
+---
 
--   Make sure you are using node version 20 and that you have already successfully installed and runned the backend.
+## 🔌 API (resumen)
 
-1. Install the packages: `$ npm install`
-2. Start coding! start the webpack dev server `$ npm run start`
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/register` · `/api/login` | Registro e inicio de sesión |
+| `GET` `PUT` | `/api/profile` | Ver y editar el perfil propio |
+| `GET` | `/api/ranking?level=` | Ranking de la temporada |
+| `GET` | `/api/players/<id>` | Perfil público de un jugador |
+| `POST` | `/api/matches` | Subir un resultado |
+| `POST` | `/api/matches/<id>/confirm` | Confirmar el resultado (equipo rival) |
+| `GET` `POST` | `/api/open-matches` | Partidos abiertos |
+| `GET` | `/api/registration` | Estado de la inscripción |
+| `POST` | `/api/registration/checkout` · `/manual` | Pagar con tarjeta o apuntarse con pago manual |
+| `GET` `PUT` | `/api/notifications` · `/read-all` | Avisos |
+| `GET` `PUT` | `/api/admin/registrations` | Gestión de pagos (admin) |
 
-## Publish your website!
+---
 
-This boilerplate it's 100% read to deploy with Render.com and Heroku in a matter of minutes. Please read the [official documentation about it](https://4geeks.com/docs/start/deploy-to-render-com).
+## 👤 Autor
 
-### Contributors
+**Julio Lapuente** · Desarrollador Full-Stack
 
-This template was built as part of the 4Geeks Academy [Coding Bootcamp](https://4geeksacademy.com/us/coding-bootcamp) by [Alejandro Sanchez](https://twitter.com/alesanchezr) and many other contributors. Find out more about our [Full Stack Developer Course](https://4geeksacademy.com/us/coding-bootcamps/part-time-full-stack-developer), and [Data Science Bootcamp](https://4geeksacademy.com/us/coding-bootcamps/datascience-machine-learning).
-
-You can find other templates and resources like this at the [school github page](https://github.com/4geeksacademy/).
+[![GitHub](https://img.shields.io/badge/GitHub-Julitoo01-181717?style=flat-square&logo=github)](https://github.com/Julitoo01)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Julio_Lapuente-0A66C2?style=flat-square&logo=linkedin)](https://www.linkedin.com/in/julio-eugenio-lapuente-junquera-1172b0325/)
