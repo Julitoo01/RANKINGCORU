@@ -3,7 +3,6 @@ import {
   createRoutesFromElements,
   Route,
   Navigate,
-  createBrowserRouter,
 } from "react-router-dom";
 import { Layout } from "./pages/Layout";
 import { Home } from "./pages/Home";
