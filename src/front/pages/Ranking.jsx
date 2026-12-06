@@ -194,7 +194,8 @@ export const Ranking = () => {
         )}
       </header>
       {myProfile?.level && LEVEL_VALUES.includes(myProfile.level) ? (
-        // Jugador: su nivel directamente; "Todos" y el resto de niveles como opción.
+        // Jugador: su nivel directamente y el resto de niveles como opción. Sin "Todos":
+        // los porcentajes de niveles distintos no se pueden comparar (el admin sí lo tiene).
         <div className="rk-levels rk-levels-mine" role="group" aria-label={t.ranking.viewLevel}>
           <button
             type="button"
@@ -203,14 +204,6 @@ export const Ranking = () => {
             onClick={() => setLevel(myProfile.level)}
           >
             {t.ranking.yourLevel} · {getLevelLabel(myProfile.level)}
-          </button>
-          <button
-            type="button"
-            className={`rk-chip ${level === "" ? "active" : ""}`}
-            aria-pressed={level === ""}
-            onClick={() => setLevel("")}
-          >
-            {t.ranking.all}
           </button>
           <label
             className={`rk-chip rk-chip-select ${level && level !== myProfile.level ? "active" : ""}`}
