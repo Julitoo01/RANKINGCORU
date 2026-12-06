@@ -935,7 +935,7 @@ export const translations = {
       accountTitle: "Cuenta",
       emailNotifications: "Avisos por email",
       emailNotificationsHelp:
-        "Partido abierto de tu nivel, partido cerrado y resultado confirmado.",
+        "Partido abierto de tu nivel, partido cerrado, recordatorio para subir el resultado y resultado confirmado.",
       adminPanel: "Panel de administración",
       rules: "Normas del ranking",
       language: "Idioma",
@@ -2030,7 +2030,7 @@ export const translations = {
       emailReadOnly: "The email cannot be changed.",
       accountTitle: "Account",
       emailNotifications: "Email notifications",
-      emailNotificationsHelp: "New match at your level, match closed and result confirmed.",
+      emailNotificationsHelp: "New match at your level, match closed, reminder to upload the result and result confirmed.",
       adminPanel: "Admin panel",
       rules: "Ranking rules",
       language: "Language",

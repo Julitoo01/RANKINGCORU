@@ -32,3 +32,13 @@ def setup_commands(app):
     @app.cli.command("insert-test-data")
     def insert_test_data():
         pass
+
+    @app.cli.command("send-result-reminders")
+    def send_result_reminders_command():
+        """Avisa a los jugadores de partidos ya terminados para que suban el resultado.
+        Pensado para un cron cada 15 minutos: $ flask send-result-reminders"""
+        from api.routes import expire_old_open_matches, send_result_reminders
+
+        expire_old_open_matches()
+        sent = send_result_reminders()
+        print(f"Recordatorios enviados: {sent}")

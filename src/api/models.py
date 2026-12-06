@@ -472,6 +472,8 @@ class OpenMatch(db.Model):
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     closed_at = db.Column(db.DateTime, nullable=True)
+    # Cuándo se avisó a los jugadores de que suban el resultado (una sola vez).
+    result_reminder_sent_at = db.Column(db.DateTime, nullable=True)
 
     created_by = db.relationship("User", foreign_keys=[created_by_id])
 

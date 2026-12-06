@@ -30,6 +30,7 @@
 - **Validación por los rivales**: el resultado no cuenta en el ranking hasta que un jugador del equipo contrario lo confirma.
 - **Perfil público** de cada jugador, con su posición en el nivel y los partidos de la temporada. Email y teléfono nunca se muestran a otros jugadores.
 - **Avisos** dentro de la web, con historial y opción de marcar todos como leídos. También se mandan por **email** si el jugador no los desactiva.
+- **Recordatorio para subir el resultado**: al terminar la hora de un partido completo sin resultado, se avisa (en la web y por email) solo a sus 4 jugadores, una vez. Se comprueba al usar la web y, para que llegue a su hora aunque nadie entre, con un cron cada 15 minutos: `flask send-result-reminders` o `POST /api/tasks/result-reminders` con la cabecera `X-Cron-Secret` (gratis con cron-job.org).
 - Interfaz en **español e inglés**.
 
 ### Temporadas e inscripción
@@ -117,6 +118,7 @@ npm run start                 # web en http://localhost:3000
 | `STRIPE_SECRET_KEY` | Opcional | Activa el pago con tarjeta. Sin ella, solo hay pago manual |
 | `MANUAL_PAYMENT_INSTRUCTIONS` | Opcional | Texto con los datos de Bizum o transferencia |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Opcional | Activan los avisos por email |
+| `CRON_SECRET` | Opcional | Clave para `POST /api/tasks/result-reminders` (cron que avisa de subir el resultado a su hora) |
 
 ---
 

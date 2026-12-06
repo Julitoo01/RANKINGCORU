@@ -138,6 +138,79 @@ def expire_old_open_matches():
     return expired_count
 
 
+# Partidos que terminaron hace más de esto ya no reciben recordatorio
+# (evita avisar de golpe de partidos antiguos la primera vez que se activa).
+RESULT_REMINDER_MAX_AGE = timedelta(days=3)
+
+
+def send_result_reminders():
+    """
+    Cuando termina la hora de un partido completo que aún no tiene resultado,
+    avisa (en la web y por email) solo a los 4 jugadores de ese partido para
+    que lo suban. Se envía una vez por partido.
+
+    Se ejecuta sola al usar la web y, para que llegue a su hora aunque nadie
+    entre, también con `flask send-result-reminders` o con
+    POST /api/tasks/result-reminders (pensado para un cron cada 15 minutos).
+    """
+    now = get_local_match_now()
+
+    candidates = OpenMatch.query.filter(
+        OpenMatch.status == "closed",
+        OpenMatch.result_match_id.is_(None),
+        OpenMatch.result_reminder_sent_at.is_(None),
+        OpenMatch.match_date <= now.date(),
+    ).all()
+
+    sent = 0
+
+    for open_match in candidates:
+        if not open_match.match_date or not open_match.match_time:
+            continue
+
+        match_end = get_scheduled_match_end(open_match.match_date, open_match.match_time)
+
+        if match_end > now:
+            continue
+
+        open_match.result_reminder_sent_at = datetime.utcnow()
+
+        if now - match_end > RESULT_REMINDER_MAX_AGE:
+            continue
+
+        for item in open_match.players:
+            player_profile = item.player_profile
+            if not player_profile or not player_profile.user_id:
+                continue
+            create_notification(
+                user_id=player_profile.user_id,
+                title="¿Cómo quedó el partido?",
+                message=(
+                    f"Ya ha terminado vuestro partido en {open_match.club}. "
+                    "Sube el resultado para que cuente en el ranking: "
+                    "basta con que lo suba uno de los cuatro."
+                ),
+                notification_type="match_result_reminder",
+                open_match_id=open_match.id,
+            )
+            sent += 1
+
+    if candidates:
+        db.session.commit()
+
+    return sent
+
+
+def run_background_checks():
+    """Tareas ligeras que se hacen al usar la web (no hay un proceso aparte)."""
+    try:
+        expire_old_open_matches()
+        send_result_reminders()
+    except Exception as error:  # nunca debe romper la petición del usuario
+        db.session.rollback()
+        print(f"Error en las comprobaciones automáticas: {error}")
+
+
 def ranking_sort_key(player):
     """
     Primero los clasificados (con al menos MIN_MATCHES_TO_RANK partidos),
@@ -650,6 +723,8 @@ def login():
 @api.route("/profile", methods=["GET"])
 @jwt_required
 def get_profile():
+    run_background_checks()
+
     user = get_current_user()
 
     if not user:
@@ -908,6 +983,8 @@ def get_player(profile_id):
 @api.route("/matches", methods=["GET"])
 @jwt_required
 def get_matches():
+    run_background_checks()
+
     assign_old_matches_to_active_season()
 
     season_id = request.args.get("season_id")
@@ -1194,6 +1271,8 @@ def mark_notification_as_read(notification_id):
 @api.route("/matches/pending-validation", methods=["GET"])
 @jwt_required
 def get_matches_pending_validation():
+    run_background_checks()
+
     """Resultados pendientes que el usuario puede validar, y los que ha enviado."""
     profile = get_current_profile()
     if not profile:
@@ -1328,7 +1407,7 @@ def reject_match(match_id):
 @api.route("/open-matches", methods=["GET"])
 @jwt_required
 def get_open_matches():
-    expire_old_open_matches()
+    run_background_checks()
 
     current_user = get_current_user()
 
@@ -2232,3 +2311,21 @@ def admin_update_registration(profile_id):
         return jsonify({"msg": "Inscripción anulada"}), 200
 
     return jsonify({"msg": "Estado no válido"}), 400
+
+
+@api.route("/tasks/result-reminders", methods=["POST"])
+def run_result_reminders_task():
+    """
+    Para un cron externo (p. ej. cron-job.org cada 15 minutos), así el aviso
+    llega a su hora aunque nadie esté usando la web.
+    Necesita la cabecera X-Cron-Secret con el valor de CRON_SECRET.
+    """
+    secret = os.getenv("CRON_SECRET")
+
+    if not secret or request.headers.get("X-Cron-Secret") != secret:
+        return jsonify({"msg": "No autorizado"}), 401
+
+    expire_old_open_matches()
+    sent = send_result_reminders()
+
+    return jsonify({"msg": "Recordatorios revisados", "sent": sent}), 200
