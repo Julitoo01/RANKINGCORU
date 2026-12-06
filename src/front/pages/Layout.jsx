@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { Navbar } from "../components/Navbar";
 import { Footer } from "../components/Footer";
 import { LanguageButton } from "../components/LanguageButton";
+import { InstallAppBanner } from "../components/InstallApp";
 
 export const Layout = () => {
   const { pathname } = useLocation();
@@ -18,6 +19,7 @@ export const Layout = () => {
         <Outlet />
       </main>
       <Footer />
+      <InstallAppBanner />
     </>
   );
 };

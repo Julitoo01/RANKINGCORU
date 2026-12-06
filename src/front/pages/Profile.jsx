@@ -5,6 +5,7 @@ import { translations } from "../i18n/translations";
 import { MatchScoreCard } from "../components/MatchScoreCard";
 import { SeasonSummary, SideStats, getLevelText as levelText } from "../components/SeasonSummary";
 import { SeasonRegistrationCard } from "../components/SeasonRegistrationCard";
+import { InstallAppRow } from "../components/InstallApp";
 
 const RECENT_MATCHES = 5;
 export const Profile = () => {
@@ -593,6 +594,7 @@ export const Profile = () => {
                 ›
               </span>
             </Link>
+            <InstallAppRow />
             <div className="pf-account-row pf-account-switch-row">
               <span className="pf-account-label">
                 <span id="pf-email-label">{t.profile.emailNotifications}</span>

@@ -496,7 +496,20 @@ class OpenMatch(db.Model):
 
     result_match = db.relationship("Match", foreign_keys=[result_match_id])
 
-    def serialize(self):
+    def serialize(self, viewer=None):
+        # Mientras el partido está abierto no se ve quién se ha apuntado (solo
+        # cuántos), para que nadie se eche atrás según quién juegue. Cada
+        # jugador se ve a sí mismo, y el admin lo ve todo.
+        players_hidden = self.status == "open" and not (viewer and viewer.is_admin)
+        viewer_profile_id = (
+            viewer.profile.id if viewer and getattr(viewer, "profile", None) else None
+        )
+        visible_players = [
+            player
+            for player in (self.players or [])
+            if not players_hidden or player.player_profile_id == viewer_profile_id
+        ]
+
         return {
             "id": self.id,
             "level": self.level,
@@ -508,7 +521,8 @@ class OpenMatch(db.Model):
             "description": self.description,
             "created_by": self.created_by.nickname if self.created_by else None,
             "players_count": len(self.players) if self.players else 0,
-            "players": [player.serialize() for player in self.players],
+            "players": [player.serialize() for player in visible_players],
+            "players_hidden": players_hidden,
             "team_a": [
                 self.team_a_player_1.serialize_public() if self.team_a_player_1 else None,
                 self.team_a_player_2.serialize_public() if self.team_a_player_2 else None,

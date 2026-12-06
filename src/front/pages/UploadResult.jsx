@@ -4,6 +4,30 @@ import { authFetch } from "../utils/authFetch";
 import { getMatchTimeRange } from "../utils/time";
 import { translations } from "../i18n/translations";
 import { analyzeScore } from "../utils/score";
+import { getStoredProfile } from "../utils/profile";
+import { MATCH_TIMEZONE } from "../utils/time";
+
+// Fecha de hoy en A Coruña, en formato AAAA-MM-DD (lo que usa <input type="date">).
+const todayInCoruna = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: MATCH_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+const emptyForm = () => ({
+  team_a_player_1_id: "",
+  team_a_player_2_id: "",
+  team_b_player_1_id: "",
+  team_b_player_2_id: "",
+  winner_team: "A",
+  score: "",
+  // Por defecto: tu nivel, el último club en el que jugaste y la fecha de hoy.
+  level: getStoredProfile()?.level || "Bronce",
+  club: localStorage.getItem("lastClub") || "",
+  played_at: todayInCoruna(),
+});
 
 export const UploadResult = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
@@ -16,17 +40,8 @@ export const UploadResult = () => {
   const [openMatch, setOpenMatch] = useState(null);
   const [isAutoFilled, setIsAutoFilled] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [formData, setFormData] = useState({
-    team_a_player_1_id: "",
-    team_a_player_2_id: "",
-    team_b_player_1_id: "",
-    team_b_player_2_id: "",
-    winner_team: "A",
-    score: "",
-    level: "Bronce",
-    club: "",
-    played_at: "",
-  });
+  const [formData, setFormData] = useState(emptyForm);
+  const [knownClubs, setKnownClubs] = useState([]);
 
   const [loadingPlayers, setLoadingPlayers] = useState(true);
   const [loadingOpenMatch, setLoadingOpenMatch] = useState(false);
@@ -59,9 +74,30 @@ export const UploadResult = () => {
     try {
       setLoadingPlayers(true);
       setError("");
-      const data = await authFetch(`${backendUrl}/api/ranking`);
+      const [data, matchesData] = await Promise.all([
+        authFetch(`${backendUrl}/api/ranking`),
+        authFetch(`${backendUrl}/api/matches`).catch(() => null),
+      ]);
       if (!data) return;
       setPlayers(data);
+
+      // Si subes un partido suelto, normalmente has jugado tú: te ponemos ya en el equipo A.
+      const myProfileId = getStoredProfile()?.id;
+      if (!openMatchId && myProfileId && data.some((player) => Number(player.id) === Number(myProfileId))) {
+        setFormData((previous) =>
+          previous.team_a_player_1_id ? previous : { ...previous, team_a_player_1_id: String(myProfileId) },
+        );
+      }
+
+      // Clubes ya usados, para elegirlos sin escribir (los más repetidos primero).
+      if (Array.isArray(matchesData)) {
+        const counts = {};
+        matchesData.forEach((match) => {
+          const club = String(match.club || "").trim();
+          if (club) counts[club] = (counts[club] || 0) + 1;
+        });
+        setKnownClubs(Object.keys(counts).sort((a, b) => counts[b] - counts[a]));
+      }
     } catch (error) {
       console.error(error);
       setError(error.message || t.uploadResult.loadingPlayersError);
@@ -208,6 +244,7 @@ export const UploadResult = () => {
       });
 
       if (!data) return;
+      if (payload.club) localStorage.setItem("lastClub", payload.club);
       setShowConfirmModal(false);
       setMessage(t.uploadResult.success);
       window.dispatchEvent(new Event("notificationsUpdated"));
@@ -215,17 +252,7 @@ export const UploadResult = () => {
         navigate("/matches");
       }, 1200);
       if (!isAutoFilled) {
-        setFormData({
-          team_a_player_1_id: "",
-          team_a_player_2_id: "",
-          team_b_player_1_id: "",
-          team_b_player_2_id: "",
-          winner_team: "A",
-          score: "",
-          level: "Bronce",
-          club: "",
-          played_at: "",
-        });
+        setFormData(emptyForm());
       } else {
         setFormData({
           ...formData,
@@ -241,14 +268,26 @@ export const UploadResult = () => {
     }
   };
 
+  // Los jugadores de tu nivel primero (por orden alfabético) y el resto después.
   const renderPlayerOptions = () => {
-    return players.map((player) => (
+    const byName = (a, b) => String(a.nickname).localeCompare(String(b.nickname), "es");
+    const sameLevel = players.filter((player) => player.level === formData.level).sort(byName);
+    const others = players.filter((player) => player.level !== formData.level).sort(byName);
+    const option = (player) => (
       <option key={player.id} value={player.id}>
         {player.nickname}
-        {" · "}
-        {player.level}
+        {player.level !== formData.level ? ` · ${player.level}` : ""}
       </option>
-    ));
+    );
+
+    if (!others.length) return sameLevel.map(option);
+
+    return (
+      <>
+        <optgroup label={formData.level}>{sameLevel.map(option)}</optgroup>
+        <optgroup label={t.uploadResult.otherLevels}>{others.map(option)}</optgroup>
+      </>
+    );
   };
 
   const getPlayerName = (playerId) => {
@@ -346,7 +385,6 @@ export const UploadResult = () => {
     <section className="upload-result-page result-simple-page">
       <div className="result-simple-container">
         <div className="result-simple-header">
-          <span className="section-kicker">{t.uploadResult.kicker}</span>
           <h1>{t.uploadResult.title}</h1>
           {isAutoFilled && openMatch && (
             <p>
@@ -433,7 +471,29 @@ export const UploadResult = () => {
                     value={formData.club}
                     onChange={handleChange}
                     placeholder={t.uploadResult.clubPlaceholder}
+                    list="known-clubs"
+                    autoComplete="off"
                   />
+                  <datalist id="known-clubs">
+                    {knownClubs.map((club) => (
+                      <option key={club} value={club} />
+                    ))}
+                  </datalist>
+                  {knownClubs.length > 0 && (
+                    <div className="result-club-chips" aria-label={t.uploadResult.recentClubs}>
+                      {knownClubs.slice(0, 4).map((club) => (
+                        <button
+                          key={club}
+                          type="button"
+                          className={`result-club-chip ${formData.club === club ? "active" : ""}`}
+                          aria-pressed={formData.club === club}
+                          onClick={() => setFormData((previous) => ({ ...previous, club }))}
+                        >
+                          {club}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="result-simple-field">
                   <label htmlFor="match-date">{t.uploadResult.matchDate}</label>
@@ -443,13 +503,16 @@ export const UploadResult = () => {
                     name="played_at"
                     value={formData.played_at}
                     onChange={handleChange}
+                    max={todayInCoruna()}
                   />
                 </div>
               </div>
             )}
-            <button type="submit" className="result-simple-submit" disabled={sending}>
-              {sending ? t.uploadResult.preparing : t.uploadResult.reviewSubmit}
-            </button>
+            <div className="result-submit-bar">
+              <button type="submit" className="result-simple-submit" disabled={sending}>
+                {sending ? t.uploadResult.preparing : t.uploadResult.reviewSubmit}
+              </button>
+            </div>
           </form>
         )}
       </div>

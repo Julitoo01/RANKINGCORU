@@ -251,13 +251,31 @@ export const OpenMatches = () => {
     return groups;
   }, {});
   const levelText = getLevelText(t, playerProfile?.level);
+  // Mientras el partido está abierto, el servidor solo manda al propio jugador:
+  // el resto de plazas ocupadas salen como huecos ocupados sin nombre.
   const renderSlots = (openMatch) => {
     const max = openMatch.max_players ?? 4;
     const players = openMatch.players || [];
+    const count = openMatch.players_count ?? players.length;
     return (
-      <div className="pl-slots" aria-label={`${players.length}/${max} ${tp.players}`}>
+      <div className="pl-slots" aria-label={`${count}/${max} ${tp.players}`}>
         {Array.from({ length: max }).map((_, index) => {
           const item = players[index];
+          if (!item && index < count) {
+            return (
+              <span
+                key={index}
+                className="pl-slot taken"
+                title={tp.hiddenPlayer}
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" fill="currentColor" />
+                  <path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="currentColor" />
+                </svg>
+              </span>
+            );
+          }
           if (!item) {
             return (
               <span key={index} className="pl-slot empty" aria-hidden="true">
@@ -314,7 +332,11 @@ export const OpenMatches = () => {
               {free === 1 ? tp.lastSpot : tp.spotsLeft.replace("{n}", free)}
             </span>
           </div>
-          {names.length > 0 && <p className="pl-names">{names.join(" · ")}</p>}
+          {openMatch.players_hidden ? (
+            count > 0 && <p className="pl-names pl-hidden-note">{tp.playersHiddenNote}</p>
+          ) : (
+            names.length > 0 && <p className="pl-names">{names.join(" · ")}</p>
+          )}
         </div>
         <button
           type="button"

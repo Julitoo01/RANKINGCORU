@@ -8733,6 +8733,18 @@ button.pf-account-row:hover {
   box-shadow: 0 0 0 2px var(--white), 0 0 0 4px var(--blue);
 }
 
+.pl-slot.taken {
+  background: #dfe7f3;
+  color: #6f7f96;
+}
+
+.pl-names.pl-hidden-note {
+  font-style: italic;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .pl-slot.empty {
   background: transparent;
   border: 2px dashed #b9c6d8;
@@ -10194,3 +10206,145 @@ a.pl-slot:hover {
   background: #e8edf5;
 }
 
+
+/* ---- Subir resultado: clubes recientes y botón siempre visible ---- */
+.result-club-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.result-club-chip {
+  border: 1px solid #dce6f5;
+  border-radius: 999px;
+  background: #f6f9fe;
+  color: #0b2145;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 12px;
+  min-height: 34px;
+  cursor: pointer;
+}
+
+.result-club-chip.active {
+  background: #0b2145;
+  border-color: #0b2145;
+  color: #fff;
+}
+
+.result-submit-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 22px -22px -22px;
+  padding: 14px 22px 22px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.85), #fff 30%);
+  border-radius: 0 0 22px 22px;
+}
+
+.result-submit-bar .result-simple-submit {
+  width: 100%;
+}
+
+/* En móvil el menú flota abajo: el botón se queda justo encima de él. */
+@media (max-width: 899px) {
+  .result-submit-bar {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    margin: 18px -14px -14px;
+    padding: 12px 14px 14px;
+    border-radius: 0 0 18px 18px;
+    box-shadow: 0 -10px 20px rgba(11, 33, 69, 0.06);
+  }
+}
+
+/* ---- App instalable: aviso en el móvil y fila en Yo → Cuenta ---- */
+.ia-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 999;
+  width: min(460px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 20px;
+  background: var(--white);
+  border: 1px solid #e1e9f6;
+  box-shadow: 0 14px 34px rgba(6, 27, 58, 0.18);
+  box-sizing: border-box;
+}
+
+.ia-icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+}
+
+.ia-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ia-text strong {
+  color: #0b2145;
+  font-size: 14px;
+}
+
+.ia-text span,
+.ia-ios {
+  color: #617089;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.ia-ios {
+  margin: 4px 0 0;
+}
+
+.ia-share {
+  vertical-align: -3px;
+  color: #2864eb;
+}
+
+.ia-btn {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: #2864eb;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 9px 16px;
+  min-height: 38px;
+  cursor: pointer;
+}
+
+.ia-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef1f6;
+  color: #3b4f6e;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ia-row .ia-ios {
+  color: #0b2145;
+}
+
+@media (min-width: 900px) {
+  .ia-banner {
+    display: none;
+  }
+}
