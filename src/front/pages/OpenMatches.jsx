@@ -141,7 +141,7 @@ export const OpenMatches = () => {
       if (action === "join") {
         setMessage(data?.open_match?.status === "closed" ? tp.joinCompleteSuccess : tp.joinSuccess);
       } else {
-        setMessage(tp.leaveSuccess);
+        setMessage(data?.msg || tp.leaveSuccess);
       }
 
       setSheet(null);
@@ -152,6 +152,26 @@ export const OpenMatches = () => {
       console.error(error);
       setError(error.message || (action === "join" ? tp.joinError : tp.leaveError));
       setSheet(null);
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Lista de espera de partidos completos (sin ventana de confirmación: se deshace fácil).
+  const toggleWaitlist = async (openMatch) => {
+    const inList = Boolean(openMatch.my_waitlist_position);
+    try {
+      setActionLoadingId(openMatch.id);
+      setMessage("");
+      setError("");
+      const data = await authFetch(`${backendUrl}/api/open-matches/${openMatch.id}/waitlist`, {
+        method: inList ? "DELETE" : "POST",
+      });
+      setMessage(data?.msg || (inList ? tp.waitlistLeft : tp.waitlistJoined));
+      await loadOpenMatches();
+    } catch (error) {
+      console.error(error);
+      setError(error.message || tp.waitlistError);
     } finally {
       setActionLoadingId(null);
     }
@@ -275,6 +295,30 @@ export const OpenMatches = () => {
       setSavingEmail(false);
     }
   };
+  // Completos de tu nivel en los que no juegas y que aún no han empezado.
+  const fullMatches = sorted.filter((match) => {
+    const startMs = getStartMs(match);
+    return (
+      match.status === "closed" &&
+      !isJoined(match) &&
+      !match.has_result &&
+      !match.result_match_id &&
+      startMs !== null &&
+      startMs > currentTime
+    );
+  });
+  // Puedes salir con más de 24 h, o a cualquier hora antes de empezar si hay
+  // alguien en la lista de espera que ocupe tu plaza.
+  const canLeaveMatch = (match) => {
+    if (canLeave(match)) return true;
+    const startMs = getStartMs(match);
+    return (
+      match.status === "closed" &&
+      (match.waitlist_count || 0) > 0 &&
+      startMs !== null &&
+      startMs > currentTime
+    );
+  };
   const available = sorted.filter((match) => {
     return (
       match.status === "open" &&
@@ -388,6 +432,37 @@ export const OpenMatches = () => {
     );
   };
 
+  const renderFullCard = (openMatch) => {
+    const position = openMatch.my_waitlist_position;
+    const count = openMatch.waitlist_count || 0;
+    return (
+      <article key={openMatch.id} className={`pl-card pl-full ${position ? "is-waiting" : ""}`}>
+        {renderTime(openMatch, true)}
+        <div className="pl-body">
+          <div className="pl-title-row">
+            <h3>{openMatch.club}</h3>
+            <span className="pl-state full">{tp.complete}</span>
+          </div>
+          <p className="pl-waitlist-info">
+            {position
+              ? tp.waitlistPosition.replace("{n}", position)
+              : count > 0
+                ? tp.waitlistCount.replace("{n}", count)
+                : tp.waitlistEmpty}
+          </p>
+        </div>
+        <button
+          type="button"
+          className={position ? "pl-leave" : "pl-join pl-join-soft"}
+          onClick={() => toggleWaitlist(openMatch)}
+          disabled={actionLoadingId === openMatch.id}
+        >
+          {position ? tp.waitlistLeave : tp.waitlistJoin}
+        </button>
+      </article>
+    );
+  };
+
   const renderMyCard = (openMatch) => {
     const isClosed = openMatch.status === "closed";
     const finished = isFinished(openMatch);
@@ -422,7 +497,7 @@ export const OpenMatches = () => {
               {tp.uploadResult}
             </Link>
           )}
-          {!isClosed && canLeave(openMatch) && (
+          {!finished && canLeaveMatch(openMatch) && (
             <button
               type="button"
               className="pl-leave"
@@ -432,7 +507,14 @@ export const OpenMatches = () => {
               {tp.leaveShort}
             </button>
           )}
-          {!isClosed && !canLeave(openMatch) && <span className="pl-hint">{tp.cantLeave}</span>}
+          {!finished && !canLeaveMatch(openMatch) && (
+            <span className="pl-hint">{tp.cantLeave}</span>
+          )}
+          {isClosed && !finished && (openMatch.waitlist_count || 0) > 0 && (
+            <span className="pl-hint">
+              {tp.waitlistCount.replace("{n}", openMatch.waitlist_count)}
+            </span>
+          )}
         </div>
       </article>
     );
@@ -545,6 +627,13 @@ export const OpenMatches = () => {
               </div>
             ))}
           </section>
+          {fullMatches.length > 0 && (
+            <section className="pl-section" aria-labelledby="pl-full-title">
+              <h2 id="pl-full-title">{tp.fullTitle}</h2>
+              <p className="pl-section-help">{tp.fullHelp}</p>
+              <div className="pl-list">{fullMatches.map(renderFullCard)}</div>
+            </section>
+          )}
         </>
       )}
       {sheet && (
@@ -578,7 +667,13 @@ export const OpenMatches = () => {
               </div>
             </div>
             <p className="pl-sheet-note">
-              {sheet.action === "join" ? tp.sheetJoinNote : tp.sheetLeaveNote}
+              {sheet.action === "join"
+                ? tp.sheetJoinNote
+                : sheet.match.status === "closed"
+                  ? (sheet.match.waitlist_count || 0) > 0
+                    ? tp.sheetLeaveWaitlistNote
+                    : tp.sheetLeaveReopenNote
+                  : tp.sheetLeaveNote}
             </p>
             <div className="pl-sheet-actions">
               <button

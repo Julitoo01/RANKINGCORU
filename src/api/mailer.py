@@ -22,6 +22,7 @@ EMAIL_TYPES = {
     "open_match_closed": ("Ver el partido", "/open-matches"),
     "match_validated": ("Ver ranking", "/ranking"),
     "match_result_reminder": ("Subir resultado", "/matches"),
+    "waitlist_promoted": ("Ver el partido", "/open-matches"),
 }
 
 
