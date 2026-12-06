@@ -110,7 +110,7 @@ export const AdminRules = () => {
         </div>
         <div className="admin-hero-card">
           <span>{t.adminRules.heroCardTitle}</span>
-          <strong>📋</strong>
+          <strong aria-hidden="true">✓</strong>
         </div>
       </div>
       {message && <div className="success-message">{message}</div>}

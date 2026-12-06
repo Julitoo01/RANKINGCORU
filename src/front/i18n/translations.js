@@ -41,7 +41,7 @@ export const translations = {
         "El responsable del tratamiento de los datos personales será la organización de Fuera de Pista. Los datos se utilizarán únicamente para gestionar la participación de los usuarios en la plataforma, los rankings, los partidos y las comunicaciones relacionadas con la comunidad.",
       section2Title: "2. Datos que recopilamos",
       section2Text:
-        "Durante el registro y uso de la plataforma podemos recopilar datos como nombre, apellidos, nickname, email, teléfono, Instagram, nivel aproximado de juego, posición en pista, foto de perfil, partidos jugados, resultados y estadísticas deportivas.",
+        "Durante el registro y uso de la plataforma podemos recopilar datos como nombre, apellidos, nickname, email, teléfono, Instagram, nivel aproximado de juego, foto de perfil, partidos jugados, resultados y estadísticas deportivas.",
       section3Title: "3. Finalidad del tratamiento",
       section3Text:
         "Los datos se utilizan para crear y gestionar cuentas de usuario, organizar partidos por nivel, mostrar rankings, registrar resultados, mantener estadísticas, enviar avisos relacionados con partidos y permitir la administración de la comunidad.",
@@ -50,7 +50,7 @@ export const translations = {
         "El tratamiento de los datos se basa en el consentimiento del usuario al registrarse, en la aceptación de estas condiciones y en la necesidad de gestionar correctamente la participación en la plataforma.",
       section5Title: "5. Datos visibles para otros usuarios",
       section5Text:
-        "Algunos datos podrán ser visibles dentro de la comunidad, como el nickname, foto de perfil, nivel, posición, partidos jugados, victorias, derrotas, porcentaje de victorias y posición en el ranking. No se mostrará públicamente la contraseña del usuario.",
+        "Algunos datos podrán ser visibles dentro de la comunidad, como el nickname, foto de perfil, nivel, partidos jugados, victorias, derrotas, porcentaje de victorias y posición en el ranking. No se mostrará públicamente la contraseña del usuario.",
       section6Title: "6. Conservación de los datos",
       section6Text:
         "Los datos se conservarán mientras la cuenta del usuario permanezca activa o mientras sean necesarios para mantener el historial de rankings, partidos y resultados. El usuario podrá solicitar la revisión o eliminación de sus datos cuando corresponda.",
@@ -158,7 +158,7 @@ export const translations = {
       heroKicker: "Panel admin",
       title: "Jugadores",
       description:
-        "Revisa solicitudes, aprueba a los jugadores nuevos, ajusta nivel y posición, o rechaza perfiles que no deban entrar al ranking. Los pagos de cada temporada están en Inscripciones.",
+        "Revisa solicitudes, aprueba a los jugadores nuevos, ajusta el nivel o rechaza perfiles que no deban entrar al ranking. Los pagos de cada temporada están en Inscripciones.",
       visiblePlayers: "Jugadores visibles",
       all: "Todos",
       totalVisible: "Total visible",
@@ -183,7 +183,7 @@ export const translations = {
       noPlayers: "No hay jugadores",
       noPlayersText: "No hay jugadores que coincidan con los filtros seleccionados.",
       listTitle: "Listado de jugadores",
-      listText: "Pulsa editar para ver la ficha completa, cambiar nivel, posición o estado.",
+      listText: "Pulsa editar para ver la ficha completa, cambiar nivel o estado.",
       player: "Jugador",
       edit: "Editar",
       marking: "Aprobando...",
@@ -610,7 +610,7 @@ export const translations = {
         "Al terminar, uno de los jugadores sube el resultado y el ranking se actualiza automáticamente.",
       howKicker: "Cómo funciona",
       howTitle: "Del registro al ranking en pocos pasos.",
-      step1: "Te registras con tu nombre, nickname, nivel y posición.",
+      step1: "Te registras con tu nombre, email, teléfono y contraseña.",
       step2: "El admin revisa y aprueba tu inscripción.",
       step3: "Te apuntas a partidos abiertos de tu nivel.",
       step4: "Cuando hay 4 jugadores, se crean las parejas.",
@@ -903,7 +903,7 @@ export const translations = {
       completeKicker: "Último paso",
       completeTitle: "Completa tu perfil",
       completeText:
-        "Te faltan algunos datos. El nivel y la posición son necesarios para que el admin te apruebe y puedas jugar.",
+        "Te faltan algunos datos. Tu nivel es necesario para que el admin te apruebe y puedas jugar.",
       editProfile: "Editar perfil",
       editTitle: "Editar perfil",
       editText: "Actualiza tus datos de jugador.",
@@ -924,7 +924,7 @@ export const translations = {
       sideWon: "{won} ganados · {pct}%",
       sideWonWord: "ganados",
       sideNone: "Sin partidos en este lado",
-      levelRequired: "Elige tu nivel y tu posición para poder ser aprobado.",
+      levelRequired: "Elige tu nivel para poder ser aprobado.",
       save: "Guardar",
       saving: "Guardando...",
       cancel: "Cancelar",
@@ -1026,7 +1026,7 @@ export const translations = {
       pendingKicker: "Cuenta creada",
       pendingTitle: "Ahora completa tu perfil",
       pendingText:
-        "Dinos tu nivel y tu posición. Con eso el admin podrá aprobarte y empezarás a apuntarte a partidos.",
+        "Dinos tu nivel. Con eso el admin podrá aprobarte y empezarás a apuntarte a partidos.",
       completeProfileCta: "Completar mi perfil",
       understood: "Entendido",
       termsTitle: "Términos y Condiciones",
@@ -1038,7 +1038,7 @@ export const translations = {
         "El usuario se compromete a proporcionar información real, actualizada y correcta durante el proceso de inscripción.",
       terms3Title: "3. Perfil público",
       terms3Text:
-        "El nickname, nivel, posición y datos deportivos podrán mostrarse dentro de la plataforma para organizar partidos y rankings.",
+        "El nickname, nivel y datos deportivos podrán mostrarse dentro de la plataforma para organizar partidos y rankings.",
       terms4Title: "4. Ranking y resultados",
       terms4Text:
         "Los resultados introducidos en la plataforma podrán afectar al ranking. La organización podrá revisar, corregir o eliminar resultados si detecta errores, conflictos o uso indebido.",
@@ -1051,13 +1051,13 @@ export const translations = {
       privacyTitle: "Política de Privacidad",
       privacy1Title: "1. Datos recogidos",
       privacy1Text:
-        "La plataforma puede recoger datos como nombre, apellidos, nickname, email, teléfono, Instagram, nivel de juego y posición preferida.",
+        "La plataforma puede recoger datos como nombre, apellidos, nickname, email, teléfono, Instagram, nivel de juego.",
       privacy2Title: "2. Finalidad",
       privacy2Text:
         "Estos datos se utilizan para gestionar la inscripción, el perfil de jugador, el ranking, los partidos, los resultados y las notificaciones internas.",
       privacy3Title: "3. Datos visibles",
       privacy3Text:
-        "Algunos datos, como nickname, nivel, posición, resultados y posición en el ranking, podrán ser visibles para otros miembros de la comunidad.",
+        "Algunos datos, como nickname, nivel, resultados y posición en el ranking, podrán ser visibles para otros miembros de la comunidad.",
       privacy4Title: "4. Acceso de administradores",
       privacy4Text:
         "Los administradores podrán acceder a la información necesaria para gestionar usuarios, aprobar perfiles, organizar partidos y resolver incidencias.",
@@ -1207,7 +1207,7 @@ export const translations = {
         "After the match, one player uploads the result and the ranking updates automatically.",
       howKicker: "How it works",
       howTitle: "From registration to ranking in a few steps.",
-      step1: "Register with your name, nickname, level and position.",
+      step1: "Register with your name, email, phone and password.",
       step2: "The admin reviews and approves your registration.",
       step3: "Join open matches at your level.",
       step4: "When there are 4 players, teams are created.",
@@ -1308,7 +1308,7 @@ export const translations = {
         "The organization behind Fuera de Pista will be responsible for the processing of personal data. The data will only be used to manage users' participation in the platform, rankings, matches and communications related to the community.",
       section2Title: "2. Data we collect",
       section2Text:
-        "During registration and use of the platform, we may collect data such as name, surname, nickname, email, phone number, Instagram, approximate playing level, court position, profile photo, matches played, results and sports statistics.",
+        "During registration and use of the platform, we may collect data such as name, surname, nickname, email, phone number, Instagram, approximate playing level, profile photo, matches played, results and sports statistics.",
       section3Title: "3. Purpose of processing",
       section3Text:
         "The data is used to create and manage user accounts, organize matches by level, display rankings, register results, maintain statistics, send match-related notifications and allow community administration.",
@@ -1596,7 +1596,7 @@ export const translations = {
       pendingKicker: "Account created",
       pendingTitle: "Now complete your profile",
       pendingText:
-        "Tell us your level and position. Then the admin can approve you and you can start joining matches.",
+        "Tell us your level. Then the admin can approve you and you can start joining matches.",
       completeProfileCta: "Complete my profile",
       understood: "Got it",
       termsTitle: "Terms and Conditions",
@@ -1678,7 +1678,7 @@ export const translations = {
       heroKicker: "Admin panel",
       title: "Players",
       description:
-        "Review requests, approve new players, adjust level and position, or reject profiles that should not enter the ranking. Season payments are in Registrations.",
+        "Review requests, approve new players, adjust the level or reject profiles that should not enter the ranking. Season payments are in Registrations.",
       visiblePlayers: "Visible players",
       all: "All",
       totalVisible: "Total visible",
@@ -2018,7 +2018,7 @@ export const translations = {
       completeKicker: "Last step",
       completeTitle: "Complete your profile",
       completeText:
-        "Some details are missing. Your level and position are needed so the admin can approve you and you can play.",
+        "Some details are missing. Your level is needed so the admin can approve you and you can play.",
       editProfile: "Edit profile",
       editTitle: "Edit profile",
       editText: "Update your player details.",
@@ -2039,7 +2039,7 @@ export const translations = {
       sideWon: "{won} won · {pct}%",
       sideWonWord: "won",
       sideNone: "No matches on this side",
-      levelRequired: "Choose your level and position so you can be approved.",
+      levelRequired: "Choose your level so you can be approved.",
       save: "Save",
       saving: "Saving...",
       cancel: "Cancel",

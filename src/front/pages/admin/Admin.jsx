@@ -3,6 +3,30 @@ import { Link } from "react-router-dom";
 import { authFetch } from "../../utils/authFetch";
 import { translations } from "../../i18n/translations";
 
+
+// Iconos de línea, como los del menú.
+const ADMIN_ICON_PATHS = {
+  euro: "M17 6.5A6 6 0 1 0 17 17.5M4 10h9M4 14h9",
+  users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5M16 3.5a4 4 0 0 1 0 7.5M22 21c0-3-1.8-5.3-4.5-6.1",
+  calendar: "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4",
+  ball: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6 8c3 1 5 4 4.5 8M18 16c-3-1-5-4-4.5-8",
+  list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+  trophy: "M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6",
+};
+
+const AdminIcon = ({ name }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+    <path
+      d={ADMIN_ICON_PATHS[name]}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const Admin = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
   const [language, setLanguage] = useState(localStorage.getItem("language") || "es");
@@ -72,23 +96,19 @@ export const Admin = () => {
 
   return (
     <section className="admin-page">
-      <div className="admin-hero">
-        <div>
-          <span className="section-kicker">{t.admin.kicker}</span>
-          <h1>{t.admin.title}</h1>
-          <p>{t.admin.description}</p>
-        </div>
-        <div className="admin-hero-card">
-          <span>{t.admin.administrator}</span>
-          <strong>{user?.nickname || user?.name || t.admin.defaultAdmin}</strong>
-        </div>
-      </div>
+      {/* Cabecera como el resto de pantallas: título y una línea */}
+      <header className="ad-head">
+        <h1>{t.admin.title}</h1>
+        <p>
+          {t.admin.administrator}: <strong>{user?.nickname || user?.name || t.admin.defaultAdmin}</strong>
+        </p>
+      </header>
       {message && <div className="success-message">{message}</div>}
       {error && <div className="error-message">{error}</div>}
       <div className="admin-dashboard-grid">
         <Link to="/admin/registrations" className="admin-dashboard-card admin-card-highlight">
           <div className="admin-card-top">
-            <div className="admin-card-icon">💶</div>
+            <div className="admin-card-icon"><AdminIcon name="euro" /></div>
             <span>{t.admin.registrationsKicker}</span>
           </div>
           <h2>{t.admin.registrationsTitle}</h2>
@@ -97,7 +117,7 @@ export const Admin = () => {
         </Link>
         <Link to="/admin/players" className="admin-dashboard-card">
           <div className="admin-card-top">
-            <div className="admin-card-icon">👥</div>
+            <div className="admin-card-icon"><AdminIcon name="users" /></div>
             <span>{t.admin.playersKicker}</span>
           </div>
           <h2>{t.admin.playersTitle}</h2>
@@ -106,7 +126,7 @@ export const Admin = () => {
         </Link>
         <Link to="/admin/open-matches" className="admin-dashboard-card">
           <div className="admin-card-top">
-            <div className="admin-card-icon">📅</div>
+            <div className="admin-card-icon"><AdminIcon name="calendar" /></div>
             <span>{t.admin.openMatchesKicker}</span>
           </div>
           <h2>{t.admin.openMatchesTitle}</h2>
@@ -115,7 +135,7 @@ export const Admin = () => {
         </Link>
         <Link to="/admin/matches" className="admin-dashboard-card">
           <div className="admin-card-top">
-            <div className="admin-card-icon">🎾</div>
+            <div className="admin-card-icon"><AdminIcon name="ball" /></div>
             <span>{t.admin.resultsKicker}</span>
           </div>
           <h2>{t.admin.resultsTitle}</h2>
@@ -124,7 +144,7 @@ export const Admin = () => {
         </Link>
         <Link to="/admin/rules" className="admin-dashboard-card">
           <div className="admin-card-top">
-            <div className="admin-card-icon">📋</div>
+            <div className="admin-card-icon"><AdminIcon name="list" /></div>
             <span>{t.admin.rulesKicker}</span>
           </div>
           <h2>{t.admin.rulesTitle}</h2>
@@ -135,7 +155,7 @@ export const Admin = () => {
       <div className="admin-control-grid">
         <div className="admin-season-card">
           <div className="admin-season-content">
-            <div className="admin-season-icon">🏆</div>
+            <div className="admin-season-icon"><AdminIcon name="trophy" /></div>
             <div>
               <span className="section-kicker">{t.admin.seasonsKicker}</span>
               <h2>{t.admin.closeQuarterTitle}</h2>

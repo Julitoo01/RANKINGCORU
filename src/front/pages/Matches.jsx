@@ -184,9 +184,18 @@ export const Matches = () => {
           </p>
         </div>
         {seasons.length > 1 && (
-          <label className="rk-season">
-            <span className="rk-visually-hidden">{t.matches.viewSeason}</span>
+          // Igual que en Ranking: enlace pequeño "Temporadas anteriores".
+          <label
+            className={`rk-season rk-season-link ${selectedSeason && !selectedSeason.is_active ? "is-past" : ""}`}
+          >
+            <span aria-hidden="true">
+              {selectedSeason && !selectedSeason.is_active
+                ? t.ranking.backToCurrent
+                : t.ranking.pastSeasons}{" "}
+              ▾
+            </span>
             <select
+              aria-label={t.matches.viewSeason}
               value={selectedSeasonId}
               onChange={(event) => setSelectedSeasonId(event.target.value)}
             >
