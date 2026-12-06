@@ -10348,3 +10348,162 @@ a.pl-slot:hover {
     display: none;
   }
 }
+
+/* =========================================================
+   PERFIL · cabecera aún más compacta (foto pulsable)
+   ========================================================= */
+.profile-page .profile-hero.pf-hero-compact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 24px;
+}
+
+.profile-page .pf-hero-compact h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 36px);
+  letter-spacing: -0.8px;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.profile-page .pf-hero-compact p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+.pf-hero-info {
+  min-width: 0;
+}
+
+.pf-hero-info .profile-status-pill {
+  display: inline-flex;
+  margin-top: 8px;
+}
+
+.pf-avatar-btn {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  border-radius: 20px;
+}
+
+.profile-page .pf-avatar-btn .profile-avatar-large {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  font-size: 28px;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.2);
+}
+
+.pf-avatar-btn input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pf-avatar-btn:focus-within {
+  outline: 3px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 3px;
+}
+
+.pf-avatar-cam {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--white);
+  border: 2px solid var(--navy);
+}
+
+.pf-avatar-btn.is-loading .profile-avatar-large {
+  opacity: 0.6;
+}
+
+.pf-hero-edit {
+  align-self: start;
+  white-space: nowrap;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 420px) {
+  .profile-page .profile-hero.pf-hero-compact {
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .pf-hero-edit {
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+}
+
+.pf-side-win.is-low {
+  color: #c62828;
+}
+
+/* ---- Ranking: temporada como enlace pequeño y selector de nivel propio ---- */
+.rk-season-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.rk-season-link.is-past {
+  color: var(--yellow);
+}
+
+/* El desplegable real queda invisible encima del texto: se abre al pulsarlo. */
+.rk-season-link select,
+.rk-chip-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.rk-season-link:focus-within,
+.rk-chip-select:focus-within {
+  outline: 3px solid rgba(10, 79, 184, 0.35);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.rk-levels-mine {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.rk-chip-select {
+  position: relative;
+  cursor: pointer;
+}

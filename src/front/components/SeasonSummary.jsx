@@ -75,7 +75,9 @@ export const SideStats = ({ matches, profileId, t }) => {
           >
             <span style={{ width: `${data.played ? data.winPct : 0}%` }} />
           </div>
-          <span className={`pf-side-win ${data.played === 0 ? "is-empty" : ""}`}>
+          <span
+            className={`pf-side-win ${data.played === 0 ? "is-empty" : data.winPct < 50 ? "is-low" : ""}`}
+          >
             {data.played
               ? t.profile.sideWon.replace("{won}", data.won).replace("{pct}", data.winPct)
               : t.profile.sideNone}

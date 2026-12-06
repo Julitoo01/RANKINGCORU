@@ -173,9 +173,13 @@ export const Ranking = () => {
           </p>
         </div>
         {seasons.length > 1 && (
-          <label className="rk-season">
-            <span className="rk-visually-hidden">{t.ranking.viewSeason}</span>
+          // Enlace pequeño "Temporadas anteriores": casi nadie cambia de temporada.
+          <label className={`rk-season rk-season-link ${isHistoricalSeason ? "is-past" : ""}`}>
+            <span aria-hidden="true">
+              {isHistoricalSeason ? t.ranking.backToCurrent : t.ranking.pastSeasons} ▾
+            </span>
             <select
+              aria-label={t.ranking.viewSeason}
               value={selectedSeasonId}
               onChange={(event) => setSelectedSeasonId(event.target.value)}
             >
@@ -189,6 +193,50 @@ export const Ranking = () => {
           </label>
         )}
       </header>
+      {myProfile?.level && LEVEL_VALUES.includes(myProfile.level) ? (
+        // Jugador: su nivel directamente; "Todos" y el resto de niveles como opción.
+        <div className="rk-levels rk-levels-mine" role="group" aria-label={t.ranking.viewLevel}>
+          <button
+            type="button"
+            className={`rk-chip ${level === myProfile.level ? "active" : ""}`}
+            aria-pressed={level === myProfile.level}
+            onClick={() => setLevel(myProfile.level)}
+          >
+            {t.ranking.yourLevel} · {getLevelLabel(myProfile.level)}
+          </button>
+          <button
+            type="button"
+            className={`rk-chip ${level === "" ? "active" : ""}`}
+            aria-pressed={level === ""}
+            onClick={() => setLevel("")}
+          >
+            {t.ranking.all}
+          </button>
+          <label
+            className={`rk-chip rk-chip-select ${level && level !== myProfile.level ? "active" : ""}`}
+          >
+            <span aria-hidden="true">
+              {level && level !== myProfile.level ? getLevelLabel(level) : t.ranking.otherLevel} ▾
+            </span>
+            <select
+              aria-label={t.ranking.otherLevel}
+              value={level && level !== myProfile.level ? level : ""}
+              onChange={(event) => event.target.value && setLevel(event.target.value)}
+            >
+              <option value="" disabled>
+                {t.ranking.otherLevel}
+              </option>
+              {levels
+                .filter((item) => item.value && item.value !== myProfile.level)
+                .map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+      ) : (
       <div className="rk-levels" role="tablist" aria-label={t.ranking.viewLevel} ref={levelsRef}>
         {levels.map((item) => (
           <button
@@ -206,6 +254,7 @@ export const Ranking = () => {
           </button>
         ))}
       </div>
+      )}
       {error && <div className="error-message">{error}</div>}
       {myRegistration && !myRegistration.is_registered && !isHistoricalSeason && (
         <div className="sr-banner">
