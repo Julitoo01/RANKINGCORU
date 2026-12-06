@@ -6,6 +6,7 @@ import { MatchScoreCard } from "../components/MatchScoreCard";
 import { SeasonSummary, SideStats, getLevelText as levelText } from "../components/SeasonSummary";
 import { SeasonRegistrationCard } from "../components/SeasonRegistrationCard";
 import { InstallAppRow } from "../components/InstallApp";
+import { EmptyState, Skeleton } from "../components/UiStates";
 
 const RECENT_MATCHES = 5;
 export const Profile = () => {
@@ -551,15 +552,13 @@ export const Profile = () => {
               t={t}
             />
             <SideStats matches={myMatches} profileId={profile?.id} t={t} />
-            {matchesLoading && <p className="rk-state">{t.profile.loadingMatches}</p>}
+            {matchesLoading && <Skeleton variant="cards" count={2} label={t.profile.loadingMatches} />}
             {!matchesLoading && myMatches.length === 0 && (
-              <div className="rk-state rk-empty">
-                <strong>{t.profile.noMatchesTitle}</strong>
-                <p>{t.profile.noMatchesText}</p>
-                <Link to="/open-matches" className="primary-button profile-info-action">
+              <EmptyState icon="ball" title={t.profile.noMatchesTitle} text={t.profile.noMatchesText}>
+                <Link to="/open-matches" className="pd-btn primary">
                   {t.profile.play}
                 </Link>
-              </div>
+              </EmptyState>
             )}
             {!matchesLoading && myMatches.length > 0 && (
               <div className="mt-list pf-list">

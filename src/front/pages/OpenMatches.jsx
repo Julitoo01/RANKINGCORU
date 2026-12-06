@@ -6,6 +6,7 @@ import { translations } from "../i18n/translations";
 import { getLevelText } from "../components/SeasonSummary";
 import { notifyPendingChanged } from "../utils/pending";
 import { SeasonRegistrationCard } from "../components/SeasonRegistrationCard";
+import { EmptyState, Skeleton } from "../components/UiStates";
 
 const MATCH_DURATION_MS = 90 * 60 * 1e3;
 const LEAVE_LIMIT_MS = 24 * 60 * 60 * 1e3;
@@ -234,9 +235,46 @@ export const OpenMatches = () => {
   const sorted = [...openMatches].sort((a, b) =>
     `${a.match_date} ${a.match_time}`.localeCompare(`${b.match_date} ${b.match_time}`),
   );
+  // "Tus próximos partidos": solo los que aún no se han jugado. Los ya jugados sin
+  // resultado se suben desde Partidos (aquí solo un aviso con enlace).
   const myMatches = sorted.filter(
-    (match) => isJoined(match) && !match.has_result && !match.result_match_id,
+    (match) =>
+      isJoined(match) && !match.has_result && !match.result_match_id && !isFinished(match),
   );
+  const toUpload = sorted.filter(
+    (match) =>
+      isJoined(match) &&
+      match.status === "closed" &&
+      !match.has_result &&
+      !match.result_match_id &&
+      isFinished(match),
+  );
+
+  // Avisos por email (para el mensaje cuando no hay partidos).
+  const [emailOn, setEmailOn] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null")?.email_notifications !== false;
+    } catch {
+      return true;
+    }
+  });
+  const [savingEmail, setSavingEmail] = useState(false);
+  const enableEmail = async () => {
+    try {
+      setSavingEmail(true);
+      const data = await authFetch(`${backendUrl}/api/profile`, {
+        method: "PUT",
+        body: JSON.stringify({ email_notifications: true }),
+      });
+      if (data?.user) localStorage.setItem("user", JSON.stringify(data.user));
+      setEmailOn(true);
+    } catch (error) {
+      console.error(error);
+      setError(error.message || tp.emailError);
+    } finally {
+      setSavingEmail(false);
+    }
+  };
   const available = sorted.filter((match) => {
     return (
       match.status === "open" &&
@@ -423,7 +461,7 @@ export const OpenMatches = () => {
       </header>
       {message && <div className="success-message">{message}</div>}
       {error && <div className="error-message">{error}</div>}
-      {loading && <p className="rk-state">{tp.loading}</p>}
+      {loading && <Skeleton variant="cards" count={3} label={tp.loading} />}
       {!loading && !playerProfile && (
         <div className="rk-state rk-empty">
           <strong>{tp.profileNotFoundTitle}</strong>
@@ -461,6 +499,19 @@ export const OpenMatches = () => {
       )}
       {!loading && playerProfile?.status === "approved" && isRegistered === true && (
         <>
+          {toUpload.length > 0 && (
+            <Link to="/matches" className="pl-upload-banner">
+              <span>
+                <strong>
+                  {toUpload.length === 1
+                    ? tp.toUploadOne
+                    : tp.toUploadMany.replace("{n}", toUpload.length)}
+                </strong>
+                <small>{tp.toUploadHint}</small>
+              </span>
+              <span aria-hidden="true">›</span>
+            </Link>
+          )}
           {myMatches.length > 0 && (
             <section className="pl-section" aria-labelledby="pl-mine-title">
               <h2 id="pl-mine-title">{tp.yourNextMatches}</h2>
@@ -470,10 +521,22 @@ export const OpenMatches = () => {
           <section className="pl-section" aria-labelledby="pl-available-title">
             <h2 id="pl-available-title">{tp.availableTitle}</h2>
             {available.length === 0 && (
-              <div className="rk-state rk-empty">
-                <strong>{tp.noMatchesTitle}</strong>
-                <p>{tp.noMatchesText}</p>
-              </div>
+              <EmptyState
+                icon={emailOn ? "mail" : "calendar"}
+                title={tp.noMatchesTitle}
+                text={emailOn ? tp.noMatchesEmailOn : tp.noMatchesEmailOff}
+              >
+                {!emailOn && (
+                  <button
+                    type="button"
+                    className="pd-btn primary"
+                    onClick={enableEmail}
+                    disabled={savingEmail}
+                  >
+                    {tp.enableEmail}
+                  </button>
+                )}
+              </EmptyState>
             )}
             {Object.entries(groupedAvailable).map(([date, matches]) => (
               <div className="pl-day" key={date}>

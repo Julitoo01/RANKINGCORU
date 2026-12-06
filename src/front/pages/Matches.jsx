@@ -5,6 +5,7 @@ import { translations } from "../i18n/translations";
 import { getStoredProfile } from "../utils/profile";
 import { MatchScoreCard, getTeamOf } from "../components/MatchScoreCard";
 import { loadPending, notifyPendingChanged } from "../utils/pending";
+import { EmptyState, Skeleton } from "../components/UiStates";
 
 export const Matches = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
@@ -320,20 +321,31 @@ export const Matches = () => {
         </section>
       )}
       {error && <div className="error-message">{error}</div>}
-      {loading && <p className="rk-state">{t.matches.loading}</p>}
+      {loading && <Skeleton variant="cards" count={3} label={t.matches.loading} />}
       {!loading && !error && visibleMatches.length === 0 && (
-        <div className="rk-state rk-empty">
-          <strong>
-            {!myProfile
+        <EmptyState
+          icon="ball"
+          title={
+            !myProfile
               ? t.matches.emptyTitle
               : selectedSeason?.is_closed
                 ? t.matches.emptyMineClosedTitle
-                : t.matches.emptyMineTitle}
-          </strong>
-          {!(myProfile && selectedSeason?.is_closed) && (
-            <p>{myProfile ? t.matches.emptyMineText : t.matches.emptyText}</p>
+                : t.matches.emptyMineTitle
+          }
+          text={
+            myProfile && selectedSeason?.is_closed
+              ? null
+              : myProfile
+                ? t.matches.emptyMineText
+                : t.matches.emptyText
+          }
+        >
+          {myProfile && !selectedSeason?.is_closed && (
+            <Link to="/open-matches" className="pd-btn primary">
+              {t.profile.play}
+            </Link>
           )}
-        </div>
+        </EmptyState>
       )}
       {!loading && !error && visibleMatches.length > 0 && canHavePending && hasPending && (
         <h2 className="pd-subtitle">{t.matches.playedTitle}</h2>

@@ -1063,6 +1063,13 @@ export const translations = {
     },
     openMatches: {
       kicker: "Jugar",
+      toUploadOne: "Tienes 1 partido jugado sin resultado",
+      toUploadMany: "Tienes {n} partidos jugados sin resultado",
+      toUploadHint: "Súbelo desde Partidos",
+      noMatchesEmailOn: "Te avisaremos por email en cuanto se abra uno de tu nivel.",
+      noMatchesEmailOff: "Activa los avisos por email y te escribimos en cuanto se abra uno de tu nivel.",
+      enableEmail: "Activar avisos por email",
+      emailError: "No se pudieron activar los avisos",
       title: "Partidos abiertos",
       description:
         "Apúntate a partidos de tu nivel. Los partidos nuevos aparecerán marcados con un aviso rojo la primera vez que entres.",
@@ -2131,6 +2138,13 @@ export const translations = {
     },
     openMatches: {
       kicker: "Play",
+      toUploadOne: "You have 1 played match without a result",
+      toUploadMany: "You have {n} played matches without a result",
+      toUploadHint: "Upload it from Matches",
+      noMatchesEmailOn: "We'll email you as soon as one opens at your level.",
+      noMatchesEmailOff: "Turn on email notifications and we'll write to you as soon as one opens at your level.",
+      enableEmail: "Turn on email notifications",
+      emailError: "Couldn't turn on notifications",
       title: "Open matches",
       description:
         "Join matches at your level. New matches will appear with a red indicator the first time you enter.",

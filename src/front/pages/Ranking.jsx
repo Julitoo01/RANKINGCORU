@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { authFetch } from "../utils/authFetch";
+import { EmptyState, Skeleton } from "../components/UiStates";
 import { translations } from "../i18n/translations";
 import { getStoredProfile } from "../utils/profile";
 
@@ -297,14 +298,19 @@ export const Ranking = () => {
           </span>
         </button>
       )}
-      {loading && <p className="rk-state">{t.ranking.loading}</p>}
+      {loading && <Skeleton variant="list" count={7} label={t.ranking.loading} />}
       {!loading && !error && ranking.length === 0 && (
-        <div className="rk-state rk-empty">
-          <strong>
-            {isHistoricalSeason ? t.ranking.emptyHistoricalTitle : t.ranking.emptyCurrentTitle}
-          </strong>
-          <p>{isHistoricalSeason ? t.ranking.emptyHistoricalText : t.ranking.emptyCurrentText}</p>
-        </div>
+        <EmptyState
+          icon="trophy"
+          title={isHistoricalSeason ? t.ranking.emptyHistoricalTitle : t.ranking.emptyCurrentTitle}
+          text={isHistoricalSeason ? t.ranking.emptyHistoricalText : t.ranking.emptyCurrentText}
+        >
+          {!isHistoricalSeason && myProfile?.level && (
+            <Link to="/open-matches" className="pd-btn primary">
+              {t.profile.play}
+            </Link>
+          )}
+        </EmptyState>
       )}
       {!loading && !error && ranking.length > 0 && ranked.length === 0 && (
         <p className="rk-note">
