@@ -8733,6 +8733,18 @@ button.pf-account-row:hover {
   box-shadow: 0 0 0 2px var(--white), 0 0 0 4px var(--blue);
 }
 
+.pl-slot.taken {
+  background: #dfe7f3;
+  color: #6f7f96;
+}
+
+.pl-names.pl-hidden-note {
+  font-style: italic;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .pl-slot.empty {
   background: transparent;
   border: 2px dashed #b9c6d8;

@@ -25,7 +25,7 @@
 - **Registro rápido**: solo nombre, email, teléfono y contraseña. El resto (nivel, posición, foto, Instagram) se completa después desde el perfil.
 - **Ranking por niveles** (Iniciación, Bronce, Plata, Oro y Diamante) ordenado por porcentaje de victorias.
   - El porcentaje solo cuenta a partir de **7 partidos jugados**. Con menos, el jugador aparece como *incompleto*, al final del ranking.
-- **Partidos abiertos**: un jugador crea un partido (club, día y hora) y los demás de su nivel se apuntan hasta completar los 4.
+- **Partidos abiertos**: un jugador crea un partido (club, día y hora) y los demás de su nivel se apuntan hasta completar los 4. Mientras no está completo solo se ve cuántas plazas quedan, no quién se ha apuntado, para que nadie se eche atrás según quién juegue (el admin sí lo ve).
 - **Subida de resultados**: se escribe el marcador (`6-3/6-4`, `4-6 6-3 7-6`…) y la app **deduce el ganador** sola: gana quien se lleva 2 sets.
 - **Validación por los rivales**: el resultado no cuenta en el ranking hasta que un jugador del equipo contrario lo confirma.
 - **Perfil público** de cada jugador, con su posición en el nivel y los partidos de la temporada. Email y teléfono nunca se muestran a otros jugadores.

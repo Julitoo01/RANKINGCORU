@@ -1119,7 +1119,7 @@ def create_match():
         {
             "msg": "Resultado enviado. Está pendiente de que uno de los rivales lo valide.",
             "match": match.serialize(),
-            "open_match": open_match.serialize() if open_match else None,
+            "open_match": open_match.serialize(get_current_user()) if open_match else None,
         }
     ), 201
 
@@ -1353,7 +1353,7 @@ def get_open_matches():
         OpenMatch.match_time.asc(),
     ).all()
 
-    return jsonify([open_match.serialize() for open_match in open_matches]), 200
+    return jsonify([open_match.serialize(current_user) for open_match in open_matches]), 200
 
 
 @api.route("/admin/open-matches", methods=["POST"])
@@ -1429,7 +1429,7 @@ def admin_create_open_match():
     return jsonify(
         {
             "msg": "Partido abierto creado correctamente",
-            "open_match": open_match.serialize(),
+            "open_match": open_match.serialize(get_current_user()),
         }
     ), 201
 
@@ -1517,12 +1517,6 @@ def join_open_match(open_match_id):
 
     updated_players_count = current_players_count + 1
 
-    player_name = (
-        current_profile.user.nickname
-        if current_profile.user and current_profile.user.nickname
-        else "Un jugador"
-    )
-
     for existing_player in existing_players:
         player_profile = existing_player.player_profile
 
@@ -1530,8 +1524,9 @@ def join_open_match(open_match_id):
             create_notification(
                 user_id=player_profile.user_id,
                 title="Nuevo jugador apuntado",
+                # Sin nombre: los jugadores no se ven hasta que el partido se llena.
                 message=(
-                    f"{player_name} se ha unido al partido en {open_match.club}. "
+                    f"Se ha apuntado un jugador más al partido en {open_match.club}. "
                     f"Ya sois {updated_players_count}/{open_match.max_players} jugadores."
                 ),
                 notification_type="open_match_joined",
@@ -1554,7 +1549,7 @@ def join_open_match(open_match_id):
     return jsonify(
         {
             "msg": response_message,
-            "open_match": open_match.serialize(),
+            "open_match": open_match.serialize(get_current_user()),
         }
     ), 200
 
@@ -1603,7 +1598,7 @@ def leave_open_match(open_match_id):
     return jsonify(
         {
             "msg": "Has salido del partido correctamente",
-            "open_match": open_match.serialize(),
+            "open_match": open_match.serialize(get_current_user()),
         }
     ), 200
 
