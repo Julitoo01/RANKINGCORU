@@ -33,6 +33,20 @@ def setup_commands(app):
     def insert_test_data():
         pass
 
+    @app.cli.command("make-admin")
+    @click.argument("email")
+    def make_admin(email):
+        """Convierte en administrador al usuario con ese email: $ flask make-admin tu@email.com"""
+        from api.models import User, db
+
+        user = User.query.filter(User.email == email.strip().lower()).first()
+        if not user:
+            print(f"No hay ningún usuario con el email {email}. Regístrate primero en la web.")
+            return
+        user.is_admin = True
+        db.session.commit()
+        print(f"{user.email} ya es administrador.")
+
     @app.cli.command("generate-vapid-keys")
     def generate_vapid_keys():
         """Genera las claves para las notificaciones en el móvil (Web Push)."""

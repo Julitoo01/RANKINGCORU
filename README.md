@@ -121,6 +121,7 @@ npm run start                 # web en http://localhost:3000
 | `MANUAL_PAYMENT_INSTRUCTIONS` | Opcional | Texto con los datos de Bizum o transferencia |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Opcional | Activan los avisos por email |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Opcional | Activan las notificaciones en el móvil. Se generan con `flask generate-vapid-keys` |
+| `ADMIN_EMAILS` | Recomendada | Emails de los administradores, separados por comas. También: `flask make-admin email` |
 | `CRON_SECRET` | Opcional | Clave para `POST /api/tasks/result-reminders` (cron que avisa de subir el resultado a su hora) |
 
 ---
