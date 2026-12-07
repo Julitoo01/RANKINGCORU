@@ -11075,3 +11075,87 @@ a.pl-slot:hover {
   display: inline-flex;
   margin-top: 8px;
 }
+
+/* =========================================================
+   PIE DE PÁGINA discreto (sin tarjeta)
+   ========================================================= */
+.app-footer {
+  padding: 28px 24px 40px;
+}
+
+.app-footer .app-footer-content {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 18px 0 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid #e3e9f3;
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.app-footer-brand {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7b879a;
+}
+
+.app-footer-brand strong {
+  color: #3b4a63;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.app-footer .app-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.app-footer .app-footer-links a {
+  font-size: 12px;
+  font-weight: 700;
+  color: #617089;
+  text-decoration: none;
+  padding: 8px 10px;
+}
+
+.app-footer .app-footer-links a + a {
+  border-left: 1px solid #d6deea;
+}
+
+.app-footer .app-footer-links a:hover {
+  color: var(--blue);
+}
+
+@media (max-width: 899px) {
+  /* En el móvil: centrado y pequeño, encima del menú de abajo */
+  .app-footer {
+    padding: 8px 16px calc(104px + env(safe-area-inset-bottom));
+  }
+
+  .app-footer .app-footer-content {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding-top: 16px;
+    text-align: center;
+  }
+
+  .app-footer-brand {
+    justify-content: center;
+  }
+
+  .app-footer .app-footer-links {
+    justify-content: center;
+  }
+}
