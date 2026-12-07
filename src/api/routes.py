@@ -670,7 +670,7 @@ def register():
         password_hash=generate_password_hash(data.get("password")),
         phone=data.get("phone").strip(),
         instagram=(data.get("instagram") or "").strip(),
-        is_admin=False,
+        is_admin=is_admin_email(email),
         terms_accepted=True,
         terms_accepted_at=now,
         privacy_accepted=True,
@@ -705,6 +705,16 @@ def register():
     ), 201
 
 
+def is_admin_email(email):
+    """Emails de ADMIN_EMAILS (separados por comas) son administradores."""
+    admins = {
+        item.strip().lower()
+        for item in (os.getenv("ADMIN_EMAILS") or "").split(",")
+        if item.strip()
+    }
+    return (email or "").strip().lower() in admins
+
+
 @api.route("/login", methods=["POST"])
 def login():
     data = request.get_json() or {}
@@ -719,6 +729,11 @@ def login():
 
     if not user or not check_password_hash(user.password_hash, password):
         return jsonify({"msg": "Email o contraseña incorrectos"}), 401
+
+    # Si su email está en ADMIN_EMAILS, pasa a ser administrador al entrar.
+    if is_admin_email(user.email) and not user.is_admin:
+        user.is_admin = True
+        db.session.commit()
 
     access_token = create_access_token(identity=str(user.id))
 
