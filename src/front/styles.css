@@ -10348,3 +10348,730 @@ a.pl-slot:hover {
     display: none;
   }
 }
+
+/* =========================================================
+   PERFIL · cabecera aún más compacta (foto pulsable)
+   ========================================================= */
+.profile-page .profile-hero.pf-hero-compact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 24px;
+}
+
+.profile-page .pf-hero-compact h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 36px);
+  letter-spacing: -0.8px;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.profile-page .pf-hero-compact p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+.pf-hero-info {
+  min-width: 0;
+}
+
+.pf-hero-info .profile-status-pill {
+  display: inline-flex;
+  margin-top: 8px;
+}
+
+.pf-avatar-btn {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  border-radius: 20px;
+}
+
+.profile-page .pf-avatar-btn .profile-avatar-large {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  font-size: 28px;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.2);
+}
+
+.pf-avatar-btn input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pf-avatar-btn:focus-within {
+  outline: 3px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 3px;
+}
+
+.pf-avatar-cam {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--white);
+  border: 2px solid var(--navy);
+}
+
+.pf-avatar-btn.is-loading .profile-avatar-large {
+  opacity: 0.6;
+}
+
+.pf-hero-edit {
+  align-self: start;
+  white-space: nowrap;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 420px) {
+  .profile-page .profile-hero.pf-hero-compact {
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .pf-hero-edit {
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+}
+
+.pf-side-win.is-low {
+  color: #c62828;
+}
+
+/* ---- Ranking: temporada como enlace pequeño y selector de nivel propio ---- */
+.rk-season-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.rk-season-link.is-past {
+  color: var(--yellow);
+}
+
+/* El desplegable real queda invisible encima del texto: se abre al pulsarlo. */
+.rk-season-link select,
+.rk-chip-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.rk-season-link:focus-within,
+.rk-chip-select:focus-within {
+  outline: 3px solid rgba(10, 79, 184, 0.35);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.rk-levels-mine {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.rk-chip-select {
+  position: relative;
+  cursor: pointer;
+}
+
+/* =========================================================
+   Siluetas de carga, pantallas vacías y aviso de resultados
+   ========================================================= */
+.sk {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sk-list {
+  gap: 0;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 6px 14px;
+}
+
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #eef2f8;
+}
+
+.sk-row:last-child {
+  border-bottom: 0;
+}
+
+.sk-card {
+  display: flex;
+  gap: 14px;
+  padding: 16px;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+}
+
+.sk-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: center;
+}
+
+.sk-block {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #e9eef6 0%, #f4f7fb 50%, #e9eef6 100%);
+  background-size: 200% 100%;
+  animation: sk-shine 1.2s ease-in-out infinite;
+}
+
+.sk-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.sk-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.sk-line {
+  height: 14px;
+}
+
+.sk-row .sk-line {
+  flex: none;
+}
+
+.sk-thin {
+  height: 10px;
+}
+
+.sk-num {
+  width: 42px;
+  height: 18px;
+  margin-left: auto;
+}
+
+.sk-time {
+  width: 64px;
+  height: 76px;
+  border-radius: 16px;
+  flex: none;
+}
+
+@keyframes sk-shine {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-block {
+    animation: none;
+  }
+}
+
+.es-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 30px 22px;
+}
+
+.es-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: #eaf1ff;
+  color: var(--blue);
+}
+
+.es-card p {
+  max-width: 34ch;
+  line-height: 1.5;
+}
+
+.es-actions {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.es-actions .pd-btn {
+  text-decoration: none;
+}
+
+.pl-upload-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #fff7e6;
+  border: 1px solid #f4cf7c;
+  color: #5b4a2a;
+  text-decoration: none;
+}
+
+.pl-upload-banner span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-upload-banner strong {
+  color: #3d2f12;
+  font-size: 15px;
+}
+
+.pl-upload-banner small {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pl-upload-banner > span:last-child {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.pl-upload-banner:focus-visible {
+  outline: 3px solid rgba(10, 79, 184, 0.35);
+  outline-offset: 2px;
+}
+
+/* ---- Deslizar para recargar ---- */
+.ptr {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 1001;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--blue);
+  box-shadow: 0 6px 18px rgba(6, 27, 58, 0.18);
+  pointer-events: none;
+}
+
+.ptr svg {
+  transition: transform 0.1s linear;
+}
+
+.ptr.is-refreshing svg {
+  animation: ptr-spin 0.8s linear infinite;
+}
+
+@keyframes ptr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ptr.is-refreshing svg {
+    animation: none;
+  }
+}
+
+/* ---- Jugar: partidos completos y lista de espera ---- */
+.pl-section-help {
+  margin: -4px 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.pl-waitlist-info {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pl-full.is-waiting {
+  border-color: #9cc0ff;
+  background: #f5f9ff;
+}
+
+.pl-full.is-waiting .pl-waitlist-info {
+  color: var(--blue);
+}
+
+.pl-join.pl-join-soft {
+  background: #eaf1ff;
+  color: var(--blue);
+}
+
+.pl-full > .pl-leave,
+.pl-full > .pl-join {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .pl-full > .pl-leave,
+  .pl-full > .pl-join {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+/* =========================================================
+   ADMIN · cabeceras y tarjetas compactas (como el resto de la web)
+   ========================================================= */
+.ad-head {
+  margin-bottom: 18px;
+}
+
+.ad-head h1 {
+  margin: 0;
+  color: var(--navy);
+  font-size: clamp(32px, 5vw, 44px);
+  letter-spacing: -1.2px;
+  line-height: 1.05;
+}
+
+.ad-head p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ad-head strong {
+  color: var(--navy);
+}
+
+/* Las cabeceras azules de las demás pantallas del admin: el título siempre en blanco */
+.admin-page .admin-hero h1,
+.admin-page .admin-hero p {
+  color: var(--white);
+}
+
+.admin-page .admin-hero p {
+  opacity: 0.85;
+}
+
+.admin-page .admin-dashboard-grid {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.admin-page .admin-dashboard-card {
+  min-height: 0;
+  gap: 10px;
+  padding: 20px;
+  border-radius: 22px;
+}
+
+.admin-page .admin-dashboard-card h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+
+.admin-page .admin-dashboard-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-page .admin-card-icon,
+.admin-page .admin-season-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: var(--blue);
+  font-size: 0;
+}
+
+@media (max-width: 760px) {
+  /* Tarjetas del panel como lista: icono, título y descripción corta */
+  .admin-page .admin-dashboard-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .admin-page .admin-dashboard-card {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon title go"
+      "icon text go";
+    align-items: center;
+    column-gap: 14px;
+    row-gap: 2px;
+    padding: 14px 16px;
+  }
+
+  .admin-page .admin-dashboard-card:hover {
+    transform: none;
+  }
+
+  .admin-page .admin-card-top {
+    display: contents;
+  }
+
+  .admin-page .admin-card-top > span {
+    display: none;
+  }
+
+  .admin-page .admin-card-icon {
+    grid-area: icon;
+  }
+
+  .admin-page .admin-dashboard-card h2 {
+    grid-area: title;
+    margin: 0;
+    font-size: 17px;
+  }
+
+  .admin-page .admin-dashboard-card p {
+    grid-area: text;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .admin-page .admin-dashboard-card > strong {
+    grid-area: go;
+    font-size: 0;
+  }
+
+  .admin-page .admin-dashboard-card > strong::after {
+    content: "›";
+    font-size: 26px;
+    color: var(--muted);
+  }
+
+  /* Cabeceras azules del resto de pantallas del admin: más bajas, sin la tarjeta lateral */
+  .admin-players-hero,
+  .admin-matches-hero,
+  .admin-open-matches-hero,
+  .admin-page .admin-hero {
+    padding: 20px !important;
+    border-radius: 22px !important;
+    gap: 10px !important;
+    min-height: 0 !important;
+  }
+
+  .admin-players-hero h1,
+  .admin-matches-hero h1,
+  .admin-open-matches-hero h1,
+  .admin-page .admin-hero h1 {
+    font-size: 30px !important;
+    letter-spacing: -0.8px !important;
+  }
+
+  .admin-players-hero p,
+  .admin-matches-hero p,
+  .admin-open-matches-hero p,
+  .admin-page .admin-hero p {
+    font-size: 13px !important;
+    line-height: 1.45 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .admin-players-hero-card,
+  .admin-matches-hero-card,
+  .admin-page .admin-hero-card {
+    display: none !important;
+  }
+
+  /* Cifras en rejilla de 2 en vez de una por pantalla */
+  .admin-players-summary-grid,
+  .admin-matches-summary-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .admin-players-summary-card,
+  .admin-matches-summary-card {
+    padding: 12px 14px !important;
+    min-height: 0 !important;
+    border-radius: 16px !important;
+  }
+
+  .admin-players-summary-card strong,
+  .admin-matches-summary-card strong {
+    font-size: 24px !important;
+  }
+
+  .admin-players-summary-card span,
+  .admin-matches-summary-card span {
+    font-size: 10px !important;
+  }
+}
+
+/* =========================================================
+   ENTRAR / REGISTRARSE en el móvil: el formulario primero
+   ========================================================= */
+@media (max-width: 760px) {
+  .login-page,
+  .register-page {
+    min-height: 0 !important;
+    padding: 64px 14px 24px !important;
+  }
+
+  .login-card {
+    border-radius: 24px !important;
+  }
+
+  .login-info {
+    padding: 20px 22px !important;
+    gap: 6px;
+  }
+
+  .login-info .login-brand-link {
+    display: none;
+  }
+
+  .login-info h1 {
+    margin: 0 !important;
+    font-size: 26px !important;
+    letter-spacing: -0.6px !important;
+    line-height: 1.1 !important;
+  }
+
+  .login-info p {
+    margin: 4px 0 0 !important;
+    font-size: 13px !important;
+    line-height: 1.45 !important;
+    opacity: 0.85;
+  }
+
+  .login-form {
+    padding: 22px !important;
+  }
+
+  .login-form-header h2,
+  .register-form-header h1,
+  .register-form-header h2 {
+    font-size: 26px !important;
+  }
+
+  /* El botón de idioma ya no tapa la tarjeta */
+  .global-language-btn {
+    top: 12px !important;
+    right: 14px !important;
+    width: 40px !important;
+    height: 40px !important;
+    font-size: 12px !important;
+  }
+}
+
+.login-form .form-group + .form-group,
+.register-form .form-group + .form-group {
+  margin-top: 4px;
+}
+
+@media (max-width: 760px) {
+  .login-form-header p {
+    display: none;
+  }
+
+  .login-form-header h2 {
+    margin-bottom: 6px !important;
+  }
+}
+
+.login-form .login-submit {
+  margin-top: 10px;
+}
+
+/* Cabeceras azules del admin también más bajas en el ordenador */
+@media (min-width: 761px) {
+  .admin-players-hero,
+  .admin-matches-hero,
+  .admin-open-matches-hero,
+  .admin-page .admin-hero {
+    padding: 26px 30px !important;
+    min-height: 0 !important;
+  }
+
+  .admin-players-hero h1,
+  .admin-matches-hero h1,
+  .admin-open-matches-hero h1,
+  .admin-page .admin-hero h1 {
+    font-size: 40px !important;
+    letter-spacing: -1px !important;
+  }
+}
+
+/* Perfil público: misma cabecera compacta que "Yo" */
+.profile-page .profile-hero.pp-hero-compact {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.profile-page .pp-hero-compact .pp-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  font-size: 28px;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.2);
+}
+
+.pp-hero-compact .pp-tag {
+  display: inline-flex;
+  margin-top: 8px;
+}

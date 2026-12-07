@@ -32,3 +32,34 @@ def setup_commands(app):
     @app.cli.command("insert-test-data")
     def insert_test_data():
         pass
+
+    @app.cli.command("generate-vapid-keys")
+    def generate_vapid_keys():
+        """Genera las claves para las notificaciones en el móvil (Web Push)."""
+        import base64
+
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        def b64url(data):
+            return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+        key = ec.generate_private_key(ec.SECP256R1())
+        private = key.private_numbers().private_value.to_bytes(32, "big")
+        public = key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+        )
+        print("Pon estas variables en el entorno (.env y Render):\n")
+        print(f"VAPID_PUBLIC_KEY={b64url(public)}")
+        print(f"VAPID_PRIVATE_KEY={b64url(private)}")
+        print("VAPID_SUBJECT=mailto:tu-email@ejemplo.com")
+
+    @app.cli.command("send-result-reminders")
+    def send_result_reminders_command():
+        """Avisa a los jugadores de partidos ya terminados para que suban el resultado.
+        Pensado para un cron cada 15 minutos: $ flask send-result-reminders"""
+        from api.routes import expire_old_open_matches, send_result_reminders
+
+        expire_old_open_matches()
+        sent = send_result_reminders()
+        print(f"Recordatorios enviados: {sent}")

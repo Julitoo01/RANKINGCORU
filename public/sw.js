@@ -2,7 +2,7 @@
 // - Hace la web instalable como app y que abra rápido.
 // - Nunca guarda llamadas a la API: el ranking y los partidos siempre vienen frescos.
 // - Sin conexión, abre la última versión de la web que se cargó.
-const CACHE = "fdp-v1";
+const CACHE = "fdp-v2";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/favicon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -59,4 +59,42 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// ---- Notificaciones en el móvil ----
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Fuera de Pista", {
+      body: data.body || "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: data.tag || undefined,
+      data: { url: data.url || "/ranking" },
+    }),
+  );
+});
+
+// Al tocarla se abre la app en la pantalla del aviso (o se enfoca si ya estaba abierta).
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/ranking", self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (new URL(client.url).origin === self.location.origin && "focus" in client) {
+          client.navigate(url);
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });

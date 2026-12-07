@@ -472,6 +472,8 @@ class OpenMatch(db.Model):
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     closed_at = db.Column(db.DateTime, nullable=True)
+    # Cuándo se avisó a los jugadores de que suban el resultado (una sola vez).
+    result_reminder_sent_at = db.Column(db.DateTime, nullable=True)
 
     created_by = db.relationship("User", foreign_keys=[created_by_id])
 
@@ -479,6 +481,14 @@ class OpenMatch(db.Model):
         "OpenMatchPlayer",
         back_populates="open_match",
         cascade="all, delete-orphan",
+    )
+
+    # Lista de espera (por orden de llegada) cuando el partido está completo.
+    waitlist = db.relationship(
+        "OpenMatchWaitlist",
+        back_populates="open_match",
+        cascade="all, delete-orphan",
+        order_by="OpenMatchWaitlist.created_at",
     )
 
     team_a_player_1 = db.relationship(
@@ -523,6 +533,15 @@ class OpenMatch(db.Model):
             "players_count": len(self.players) if self.players else 0,
             "players": [player.serialize() for player in visible_players],
             "players_hidden": players_hidden,
+            "waitlist_count": len(self.waitlist or []),
+            "my_waitlist_position": next(
+                (
+                    index + 1
+                    for index, item in enumerate(self.waitlist or [])
+                    if viewer_profile_id and item.player_profile_id == viewer_profile_id
+                ),
+                None,
+            ),
             "team_a": [
                 self.team_a_player_1.serialize_public() if self.team_a_player_1 else None,
                 self.team_a_player_2.serialize_public() if self.team_a_player_2 else None,
@@ -564,6 +583,39 @@ class OpenMatchPlayer(db.Model):
             "player": self.player_profile.serialize_public() if self.player_profile else None,
             "joined_at": self.joined_at.isoformat() if self.joined_at else None,
         }
+
+
+class OpenMatchWaitlist(db.Model):
+    __tablename__ = "open_match_waitlist"
+    __table_args__ = (
+        db.UniqueConstraint("open_match_id", "player_profile_id", name="uq_waitlist_player"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    open_match_id = db.Column(db.Integer, db.ForeignKey("open_matches.id"), nullable=False)
+    player_profile_id = db.Column(
+        db.Integer, db.ForeignKey("player_profiles.id"), nullable=False
+    )
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    open_match = db.relationship("OpenMatch", back_populates="waitlist")
+    player_profile = db.relationship("PlayerProfile", foreign_keys=[player_profile_id])
+
+
+class PushSubscription(db.Model):
+    """Un móvil o navegador donde el jugador ha activado las notificaciones."""
+
+    __tablename__ = "push_subscriptions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    endpoint = db.Column(db.Text, nullable=False, unique=True)
+    p256dh = db.Column(db.String(255), nullable=False)
+    auth = db.Column(db.String(255), nullable=False)
+    user_agent = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    user = db.relationship("User", foreign_keys=[user_id])
 
 
 class Notification(db.Model):

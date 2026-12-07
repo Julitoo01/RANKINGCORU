@@ -70,37 +70,34 @@ export const PlayerProfile = () => {
       )}
       {!loading && player && (
         <>
-          <div className="profile-hero">
-            <div className="profile-main-info">
-              <div>
-                <div className="profile-avatar-large">
-                  {player.profile_image ? (
-                    <img src={player.profile_image} alt="" />
-                  ) : (
-                    player.nickname?.charAt(0)?.toUpperCase() || "J"
-                  )}
-                </div>
-              </div>
-              <div>
-                <span className="profile-kicker">{t.playerProfile.kicker}</span>
-                <h1>{player.nickname || t.ranking.defaultPlayer}</h1>
+          {/* Cabecera compacta, igual que la de tu perfil */}
+          <div className="profile-hero pf-hero-compact pp-hero-compact">
+            <span className="profile-avatar-large pp-avatar">
+              {player.profile_image ? (
+                <img src={player.profile_image} alt="" />
+              ) : (
+                player.nickname?.charAt(0)?.toUpperCase() || "J"
+              )}
+            </span>
+            <div className="pf-hero-info">
+              <h1>{player.nickname || t.ranking.defaultPlayer}</h1>
+              <p>
                 {player.name &&
-                  player.name.trim().toLowerCase() !==
-                    (player.nickname || "").trim().toLowerCase() && <p>{player.name}</p>}
-                <div className="profile-status-row">
-                  {player.level && <span className="pp-tag">{getLevelText(t, player.level)}</span>}
-                  {instagramHandle && (
-                    <a
-                      className="pp-tag pp-link"
-                      href={`https://instagram.com/${encodeURIComponent(instagramHandle)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      @{instagramHandle}
-                    </a>
-                  )}
-                </div>
-              </div>
+                player.name.trim().toLowerCase() !== (player.nickname || "").trim().toLowerCase()
+                  ? `${player.name} · `
+                  : ""}
+                {player.level ? getLevelText(t, player.level) : ""}
+              </p>
+              {instagramHandle && (
+                <a
+                  className="pp-tag pp-link"
+                  href={`https://instagram.com/${encodeURIComponent(instagramHandle)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  @{instagramHandle}
+                </a>
+              )}
             </div>
           </div>
           <section className="profile-matches" aria-labelledby="pp-matches-title">

@@ -6,6 +6,8 @@ import { MatchScoreCard } from "../components/MatchScoreCard";
 import { SeasonSummary, SideStats, getLevelText as levelText } from "../components/SeasonSummary";
 import { SeasonRegistrationCard } from "../components/SeasonRegistrationCard";
 import { InstallAppRow } from "../components/InstallApp";
+import { PushToggleRow } from "../components/PushToggle";
+import { EmptyState, Skeleton } from "../components/UiStates";
 
 const RECENT_MATCHES = 5;
 export const Profile = () => {
@@ -457,51 +459,64 @@ export const Profile = () => {
     <section className="profile-page">
       {message && <div className="success-message">{message}</div>}
       {error && <div className="error-message">{error}</div>}
-      <div className="profile-hero">
-        <div className="profile-main-info">
-          <div>
-            <div className="profile-avatar-large">
-              {user?.profile_image ? (
-                <img src={user.profile_image} alt={user?.nickname || t.profile.profilePhotoAlt} />
-              ) : (
-                user?.nickname?.charAt(0)?.toUpperCase() || "J"
-              )}
-            </div>
-            <label className="profile-photo-upload-btn">
-              {photoLoading ? t.profile.uploading : t.profile.changePhoto}
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleProfileImageChange}
-                disabled={photoLoading}
+      <div className="profile-hero pf-hero-compact">
+        {/* La foto se cambia pulsándola */}
+        <label
+          className={`pf-avatar-btn ${photoLoading ? "is-loading" : ""}`}
+          title={t.profile.changePhoto}
+        >
+          <span className="profile-avatar-large">
+            {user?.profile_image ? (
+              <img src={user.profile_image} alt={user?.nickname || t.profile.profilePhotoAlt} />
+            ) : (
+              user?.nickname?.charAt(0)?.toUpperCase() || "J"
+            )}
+          </span>
+          <span className="pf-avatar-cam" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14">
+              <path
+                d="M4 8h3l2-3h6l2 3h3v11H4z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinejoin="round"
               />
-            </label>
-          </div>
-          <div>
-            <span className="profile-kicker">{t.profile.playerProfile}</span>
-            <h1>{user?.nickname || t.profile.defaultPlayer}</h1>
-            <p>
-              {user?.name || "-"} {user?.last_name || ""}
-            </p>
-            <div className="profile-status-row">
-              <div
-                className={`profile-status-pill ${isAdminOnly ? "approved" : getProfileStatusClass(profileStatus)}`}
-              >
-                {isAdminOnly ? t.profile.adminRole : getProfileStatusText(profileStatus)}
-              </div>
-              {!isIncomplete && !isAdminOnly && (
-                <button
-                  type="button"
-                  className={`profile-edit-btn ${editing ? "active" : ""}`}
-                  onClick={() => (editing ? handleCancelEdit() : setEditing(true))}
-                  aria-expanded={editing}
-                >
-                  {editing ? t.profile.cancel : t.profile.editProfile}
-                </button>
-              )}
+              <circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" strokeWidth="2" />
+            </svg>
+          </span>
+          <span className="sr-only">{photoLoading ? t.profile.uploading : t.profile.changePhoto}</span>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={handleProfileImageChange}
+            disabled={photoLoading}
+          />
+        </label>
+        <div className="pf-hero-info">
+          <h1>{user?.nickname || t.profile.defaultPlayer}</h1>
+          <p>
+            {user?.name || "-"} {user?.last_name || ""}
+            {profile?.level && !isAdminOnly && <span className="pf-hero-level"> · {levelText(t, profile.level)}</span>}
+          </p>
+          {/* "Perfil aprobado" es lo normal: solo se avisa si falta algo. */}
+          {(isAdminOnly || profileStatus !== "approved") && (
+            <div
+              className={`profile-status-pill ${isAdminOnly ? "approved" : getProfileStatusClass(profileStatus)}`}
+            >
+              {isAdminOnly ? t.profile.adminRole : getProfileStatusText(profileStatus)}
             </div>
-          </div>
+          )}
         </div>
+        {!isIncomplete && !isAdminOnly && (
+          <button
+            type="button"
+            className={`profile-edit-btn pf-hero-edit ${editing ? "active" : ""}`}
+            onClick={() => (editing ? handleCancelEdit() : setEditing(true))}
+            aria-expanded={editing}
+          >
+            {editing ? t.profile.cancel : t.profile.editProfile}
+          </button>
+        )}
       </div>
       <div className="profile-body">
         {showForm && profileForm}
@@ -538,15 +553,13 @@ export const Profile = () => {
               t={t}
             />
             <SideStats matches={myMatches} profileId={profile?.id} t={t} />
-            {matchesLoading && <p className="rk-state">{t.profile.loadingMatches}</p>}
+            {matchesLoading && <Skeleton variant="cards" count={2} label={t.profile.loadingMatches} />}
             {!matchesLoading && myMatches.length === 0 && (
-              <div className="rk-state rk-empty">
-                <strong>{t.profile.noMatchesTitle}</strong>
-                <p>{t.profile.noMatchesText}</p>
-                <Link to="/open-matches" className="primary-button profile-info-action">
+              <EmptyState icon="ball" title={t.profile.noMatchesTitle} text={t.profile.noMatchesText}>
+                <Link to="/open-matches" className="pd-btn primary">
                   {t.profile.play}
                 </Link>
-              </div>
+              </EmptyState>
             )}
             {!matchesLoading && myMatches.length > 0 && (
               <div className="mt-list pf-list">
@@ -595,6 +608,7 @@ export const Profile = () => {
               </span>
             </Link>
             <InstallAppRow />
+            <PushToggleRow t={t.profile} />
             <div className="pf-account-row pf-account-switch-row">
               <span className="pf-account-label">
                 <span id="pf-email-label">{t.profile.emailNotifications}</span>

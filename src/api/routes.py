@@ -18,6 +18,8 @@ from api.models import (
     Rules,
     OpenMatch,
     OpenMatchPlayer,
+    OpenMatchWaitlist,
+    PushSubscription,
     Notification,
     SeasonRegistration,
     MIN_MATCHES_TO_RANK,
@@ -25,6 +27,7 @@ from api.models import (
 )
 from api.score import analyze_score, score_error_message
 from api.mailer import send_notification_email
+from api.pusher import is_configured as push_is_configured, send_push
 from api import payments
 
 api = Blueprint("api", __name__)
@@ -107,6 +110,9 @@ def create_notification(user_id, title, message, notification_type, open_match_i
         User.query.get(user_id), title, message, notification_type
     )
 
+    # Y al móvil, si el jugador las ha activado.
+    send_push(user_id, title, message, notification_type, open_match_id)
+
     return notification
 
 
@@ -136,6 +142,79 @@ def expire_old_open_matches():
         db.session.commit()
 
     return expired_count
+
+
+# Partidos que terminaron hace más de esto ya no reciben recordatorio
+# (evita avisar de golpe de partidos antiguos la primera vez que se activa).
+RESULT_REMINDER_MAX_AGE = timedelta(days=3)
+
+
+def send_result_reminders():
+    """
+    Cuando termina la hora de un partido completo que aún no tiene resultado,
+    avisa (en la web y por email) solo a los 4 jugadores de ese partido para
+    que lo suban. Se envía una vez por partido.
+
+    Se ejecuta sola al usar la web y, para que llegue a su hora aunque nadie
+    entre, también con `flask send-result-reminders` o con
+    POST /api/tasks/result-reminders (pensado para un cron cada 15 minutos).
+    """
+    now = get_local_match_now()
+
+    candidates = OpenMatch.query.filter(
+        OpenMatch.status == "closed",
+        OpenMatch.result_match_id.is_(None),
+        OpenMatch.result_reminder_sent_at.is_(None),
+        OpenMatch.match_date <= now.date(),
+    ).all()
+
+    sent = 0
+
+    for open_match in candidates:
+        if not open_match.match_date or not open_match.match_time:
+            continue
+
+        match_end = get_scheduled_match_end(open_match.match_date, open_match.match_time)
+
+        if match_end > now:
+            continue
+
+        open_match.result_reminder_sent_at = datetime.utcnow()
+
+        if now - match_end > RESULT_REMINDER_MAX_AGE:
+            continue
+
+        for item in open_match.players:
+            player_profile = item.player_profile
+            if not player_profile or not player_profile.user_id:
+                continue
+            create_notification(
+                user_id=player_profile.user_id,
+                title="¿Cómo quedó el partido?",
+                message=(
+                    f"Ya ha terminado vuestro partido en {open_match.club}. "
+                    "Sube el resultado para que cuente en el ranking: "
+                    "basta con que lo suba uno de los cuatro."
+                ),
+                notification_type="match_result_reminder",
+                open_match_id=open_match.id,
+            )
+            sent += 1
+
+    if candidates:
+        db.session.commit()
+
+    return sent
+
+
+def run_background_checks():
+    """Tareas ligeras que se hacen al usar la web (no hay un proceso aparte)."""
+    try:
+        expire_old_open_matches()
+        send_result_reminders()
+    except Exception as error:  # nunca debe romper la petición del usuario
+        db.session.rollback()
+        print(f"Error en las comprobaciones automáticas: {error}")
 
 
 def ranking_sort_key(player):
@@ -169,6 +248,24 @@ def get_profile_ranking_index(profile_id):
     return 999999
 
 
+def assign_teams(open_match, players):
+    """Parejas por ranking: 1º+3º contra 2º+4º. Devuelve los jugadores ordenados."""
+    ranked_players = sorted(
+        players,
+        key=lambda player: get_profile_ranking_index(player.id),
+    )
+
+    if len(ranked_players) != 4:
+        return None
+
+    open_match.team_a_player_1_id = ranked_players[0].id
+    open_match.team_a_player_2_id = ranked_players[2].id
+    open_match.team_b_player_1_id = ranked_players[1].id
+    open_match.team_b_player_2_id = ranked_players[3].id
+
+    return ranked_players
+
+
 def close_open_match_if_full(open_match):
     if open_match.status != "open":
         return False
@@ -178,19 +275,10 @@ def close_open_match_if_full(open_match):
     if len(joined_players) < open_match.max_players:
         return False
 
-    ranked_players = sorted(
-        joined_players,
-        key=lambda player: get_profile_ranking_index(player.id),
-    )
+    ranked_players = assign_teams(open_match, joined_players)
 
-    if len(ranked_players) != 4:
+    if not ranked_players:
         return False
-
-    open_match.team_a_player_1_id = ranked_players[0].id
-    open_match.team_a_player_2_id = ranked_players[2].id
-
-    open_match.team_b_player_1_id = ranked_players[1].id
-    open_match.team_b_player_2_id = ranked_players[3].id
 
     open_match.status = "closed"
     open_match.closed_at = datetime.utcnow()
@@ -650,6 +738,8 @@ def login():
 @api.route("/profile", methods=["GET"])
 @jwt_required
 def get_profile():
+    run_background_checks()
+
     user = get_current_user()
 
     if not user:
@@ -908,6 +998,8 @@ def get_player(profile_id):
 @api.route("/matches", methods=["GET"])
 @jwt_required
 def get_matches():
+    run_background_checks()
+
     assign_old_matches_to_active_season()
 
     season_id = request.args.get("season_id")
@@ -1194,6 +1286,8 @@ def mark_notification_as_read(notification_id):
 @api.route("/matches/pending-validation", methods=["GET"])
 @jwt_required
 def get_matches_pending_validation():
+    run_background_checks()
+
     """Resultados pendientes que el usuario puede validar, y los que ha enviado."""
     profile = get_current_profile()
     if not profile:
@@ -1328,7 +1422,7 @@ def reject_match(match_id):
 @api.route("/open-matches", methods=["GET"])
 @jwt_required
 def get_open_matches():
-    expire_old_open_matches()
+    run_background_checks()
 
     current_user = get_current_user()
 
@@ -1567,22 +1661,8 @@ def leave_open_match(open_match_id):
     if not open_match:
         return jsonify({"msg": "Partido no encontrado"}), 404
 
-    if open_match.status != "open":
-        return jsonify({"msg": "No puedes salir de un partido ya cerrado"}), 400
-
-    if open_match.match_date and open_match.match_time:
-        match_datetime = get_scheduled_match_start(
-            open_match.match_date, open_match.match_time
-        )
-
-        time_until_match = match_datetime - get_local_match_now()
-
-        if time_until_match <= timedelta(hours=24):
-            return jsonify(
-                {
-                    "msg": "No puedes salirte del partido cuando faltan menos de 24 horas."
-                }
-            ), 400
+    if open_match.status not in ("open", "closed") or open_match.result_match_id:
+        return jsonify({"msg": "Ya no puedes salir de este partido"}), 400
 
     open_match_player = OpenMatchPlayer.query.filter_by(
         open_match_id=open_match.id,
@@ -1592,12 +1672,195 @@ def leave_open_match(open_match_id):
     if not open_match_player:
         return jsonify({"msg": "No estás apuntado a este partido"}), 400
 
+    time_until_match = None
+    if open_match.match_date and open_match.match_time:
+        match_datetime = get_scheduled_match_start(
+            open_match.match_date, open_match.match_time
+        )
+        time_until_match = match_datetime - get_local_match_now()
+
+        if time_until_match <= timedelta(0):
+            return jsonify({"msg": "El partido ya ha empezado"}), 400
+
+    has_replacement = open_match.status == "closed" and len(open_match.waitlist) > 0
+    within_24h = time_until_match is not None and time_until_match <= timedelta(hours=24)
+
+    # A menos de 24 horas solo puedes salir si alguien de la lista de espera ocupa tu plaza.
+    if within_24h and not has_replacement:
+        return jsonify(
+            {
+                "msg": "No puedes salirte del partido cuando faltan menos de 24 horas "
+                "(salvo que haya alguien en la lista de espera)."
+            }
+        ), 400
+
+    was_closed = open_match.status == "closed"
     db.session.delete(open_match_player)
+    db.session.flush()
+    db.session.refresh(open_match)
+
+    if was_closed and has_replacement:
+        msg = promote_from_waitlist(open_match)
+    elif was_closed:
+        reopen_open_match(open_match)
+        msg = "Has salido del partido. Ha vuelto a quedar abierto con una plaza libre."
+    else:
+        msg = "Has salido del partido correctamente"
+
     db.session.commit()
+    db.session.refresh(open_match)
 
     return jsonify(
         {
-            "msg": "Has salido del partido correctamente",
+            "msg": msg,
+            "open_match": open_match.serialize(get_current_user()),
+        }
+    ), 200
+
+
+def promote_from_waitlist(open_match):
+    """Alguien se ha salido de un partido completo: entra el primero de la lista de espera."""
+    first = open_match.waitlist[0]
+    new_profile = first.player_profile
+
+    db.session.add(
+        OpenMatchPlayer(open_match_id=open_match.id, player_profile_id=new_profile.id)
+    )
+    db.session.delete(first)
+    db.session.flush()
+    db.session.refresh(open_match)
+
+    assign_teams(open_match, [item.player_profile for item in open_match.players])
+
+    if new_profile.user_id:
+        create_notification(
+            user_id=new_profile.user_id,
+            title="¡Entras en el partido!",
+            message=(
+                f"Se ha liberado una plaza en el partido de {open_match.club} "
+                f"({open_match.match_date.strftime('%d/%m')} a las "
+                f"{open_match.match_time.strftime('%H:%M')}) y eras el primero de la "
+                "lista de espera. Ya estás dentro."
+            ),
+            notification_type="waitlist_promoted",
+            open_match_id=open_match.id,
+        )
+
+    for item in open_match.players:
+        profile = item.player_profile
+        if profile and profile.user_id and profile.id != new_profile.id:
+            create_notification(
+                user_id=profile.user_id,
+                title="Cambio en el partido",
+                message=(
+                    f"Un jugador se ha salido del partido en {open_match.club} y ha "
+                    "entrado otro de la lista de espera. Las parejas se han actualizado."
+                ),
+                notification_type="open_match_changed",
+                open_match_id=open_match.id,
+            )
+
+    return "Has salido del partido. Ha entrado el primero de la lista de espera."
+
+
+def reopen_open_match(open_match):
+    """Un partido completo vuelve a tener plaza libre (y no había lista de espera)."""
+    open_match.status = "open"
+    open_match.closed_at = None
+    open_match.team_a_player_1_id = None
+    open_match.team_a_player_2_id = None
+    open_match.team_b_player_1_id = None
+    open_match.team_b_player_2_id = None
+
+    for item in open_match.players:
+        profile = item.player_profile
+        if profile and profile.user_id:
+            create_notification(
+                user_id=profile.user_id,
+                title="Se ha liberado una plaza",
+                message=(
+                    f"Un jugador se ha salido del partido en {open_match.club}. "
+                    "Vuelve a estar abierto hasta que se complete."
+                ),
+                notification_type="open_match_reopened",
+                open_match_id=open_match.id,
+            )
+
+
+@api.route("/open-matches/<int:open_match_id>/waitlist", methods=["POST"])
+@jwt_required
+def join_waitlist(open_match_id):
+    current_user = get_current_user()
+    current_profile = get_current_profile()
+
+    if not current_profile:
+        return jsonify({"msg": "Perfil no encontrado"}), 404
+
+    if current_profile.status != "approved":
+        return jsonify({"msg": "Tu perfil todavía no está aprobado"}), 403
+
+    if not is_registered(current_profile, get_or_create_active_season()):
+        return jsonify({"msg": "Tienes que estar inscrito en la temporada para jugar"}), 403
+
+    open_match = OpenMatch.query.get(open_match_id)
+
+    if not open_match:
+        return jsonify({"msg": "Partido no encontrado"}), 404
+
+    if open_match.status != "closed" or open_match.result_match_id:
+        return jsonify({"msg": "La lista de espera es solo para partidos completos"}), 400
+
+    if open_match.level != current_profile.level:
+        return jsonify({"msg": "Este partido no es de tu nivel"}), 403
+
+    if open_match.match_date and open_match.match_time:
+        start = get_scheduled_match_start(open_match.match_date, open_match.match_time)
+        if start <= get_local_match_now():
+            return jsonify({"msg": "El partido ya ha empezado"}), 400
+
+    if any(item.player_profile_id == current_profile.id for item in open_match.players):
+        return jsonify({"msg": "Ya juegas este partido"}), 400
+
+    if any(item.player_profile_id == current_profile.id for item in open_match.waitlist):
+        return jsonify({"msg": "Ya estás en la lista de espera"}), 400
+
+    db.session.add(
+        OpenMatchWaitlist(open_match_id=open_match.id, player_profile_id=current_profile.id)
+    )
+    db.session.commit()
+    db.session.refresh(open_match)
+
+    return jsonify(
+        {
+            "msg": "Te has apuntado a la lista de espera. Si alguien se sale, entras tú y te avisamos.",
+            "open_match": open_match.serialize(current_user),
+        }
+    ), 201
+
+
+@api.route("/open-matches/<int:open_match_id>/waitlist", methods=["DELETE"])
+@jwt_required
+def leave_waitlist(open_match_id):
+    current_profile = get_current_profile()
+
+    if not current_profile:
+        return jsonify({"msg": "Perfil no encontrado"}), 404
+
+    item = OpenMatchWaitlist.query.filter_by(
+        open_match_id=open_match_id, player_profile_id=current_profile.id
+    ).first()
+
+    if not item:
+        return jsonify({"msg": "No estás en la lista de espera"}), 400
+
+    open_match = item.open_match
+    db.session.delete(item)
+    db.session.commit()
+    db.session.refresh(open_match)
+
+    return jsonify(
+        {
+            "msg": "Has salido de la lista de espera",
             "open_match": open_match.serialize(get_current_user()),
         }
     ), 200
@@ -2232,3 +2495,77 @@ def admin_update_registration(profile_id):
         return jsonify({"msg": "Inscripción anulada"}), 200
 
     return jsonify({"msg": "Estado no válido"}), 400
+
+
+@api.route("/tasks/result-reminders", methods=["POST"])
+def run_result_reminders_task():
+    """
+    Para un cron externo (p. ej. cron-job.org cada 15 minutos), así el aviso
+    llega a su hora aunque nadie esté usando la web.
+    Necesita la cabecera X-Cron-Secret con el valor de CRON_SECRET.
+    """
+    secret = os.getenv("CRON_SECRET")
+
+    if not secret or request.headers.get("X-Cron-Secret") != secret:
+        return jsonify({"msg": "No autorizado"}), 401
+
+    expire_old_open_matches()
+    sent = send_result_reminders()
+
+    return jsonify({"msg": "Recordatorios revisados", "sent": sent}), 200
+
+
+# =========================
+# NOTIFICACIONES EN EL MÓVIL
+# =========================
+
+@api.route("/push/public-key", methods=["GET"])
+def get_push_public_key():
+    """Clave pública VAPID (null si las notificaciones en el móvil no están configuradas)."""
+    return jsonify({"public_key": os.getenv("VAPID_PUBLIC_KEY") if push_is_configured() else None}), 200
+
+
+@api.route("/push/subscribe", methods=["POST"])
+@jwt_required
+def push_subscribe():
+    current_user = get_current_user()
+
+    if not current_user:
+        return jsonify({"msg": "Usuario no encontrado"}), 404
+
+    data = request.get_json(silent=True) or {}
+    endpoint = data.get("endpoint")
+    keys = data.get("keys") or {}
+
+    if not endpoint or not keys.get("p256dh") or not keys.get("auth"):
+        return jsonify({"msg": "Suscripción no válida"}), 400
+
+    subscription = PushSubscription.query.filter_by(endpoint=endpoint).first()
+
+    if not subscription:
+        subscription = PushSubscription(endpoint=endpoint)
+        db.session.add(subscription)
+
+    # Si el móvil lo usaba otra cuenta, pasa a esta.
+    subscription.user_id = current_user.id
+    subscription.p256dh = keys["p256dh"]
+    subscription.auth = keys["auth"]
+    subscription.user_agent = (request.headers.get("User-Agent") or "")[:255]
+
+    db.session.commit()
+
+    return jsonify({"msg": "Notificaciones activadas en este dispositivo"}), 201
+
+
+@api.route("/push/unsubscribe", methods=["POST"])
+@jwt_required
+def push_unsubscribe():
+    current_user = get_current_user()
+    data = request.get_json(silent=True) or {}
+    endpoint = data.get("endpoint")
+
+    if endpoint and current_user:
+        PushSubscription.query.filter_by(endpoint=endpoint, user_id=current_user.id).delete()
+        db.session.commit()
+
+    return jsonify({"msg": "Notificaciones desactivadas en este dispositivo"}), 200
