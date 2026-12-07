@@ -43,10 +43,14 @@ CORS(
 db_url = os.getenv("DATABASE_URL")
 
 if db_url is not None:
-    app.config["SQLALCHEMY_DATABASE_URI"] = db_url.replace(
-        "postgres://",
-        "postgresql://"
-    )
+    # Usamos siempre el driver psycopg2 (el que instala el Pipfile). Desde
+    # SQLAlchemy 2.1, "postgresql://" a secas intenta usar psycopg 3, que no
+    # está instalado, y la app no arranca.
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql+psycopg2://" + db_url[len("postgres://"):]
+    elif db_url.startswith("postgresql://"):
+        db_url = "postgresql+psycopg2://" + db_url[len("postgresql://"):]
+    app.config["SQLALCHEMY_DATABASE_URI"] = db_url
 else:
     app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:////tmp/test.db"
 
