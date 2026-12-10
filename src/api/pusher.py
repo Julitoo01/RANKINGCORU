@@ -30,6 +30,7 @@ URL_BY_TYPE = {
     "match_result_reminder": "/matches",
     "match_validated": "/ranking",
     "registration_paid": "/profile",
+    "weekly_report": "/cronica",
 }
 
 

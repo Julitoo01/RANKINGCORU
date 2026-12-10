@@ -618,6 +618,33 @@ class PushSubscription(db.Model):
     user = db.relationship("User", foreign_keys=[user_id])
 
 
+class WeeklyReport(db.Model):
+    """La Crónica de la semana de un nivel (datos + texto con humor)."""
+
+    __tablename__ = "weekly_reports"
+    __table_args__ = (db.UniqueConstraint("level", "week_start", name="uq_weekly_report"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    season_id = db.Column(db.Integer, db.ForeignKey("seasons.id"), nullable=True)
+    level = db.Column(db.String(50), nullable=False)
+    week_start = db.Column(db.Date, nullable=False)
+    stats_json = db.Column(db.Text, nullable=False)
+    content_json = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    def serialize(self):
+        import json
+
+        return {
+            "id": self.id,
+            "level": self.level,
+            "week_start": self.week_start.isoformat() if self.week_start else None,
+            "stats": json.loads(self.stats_json or "{}"),
+            "content": json.loads(self.content_json or "{}"),
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
 class Notification(db.Model):
     __tablename__ = "notifications"
 

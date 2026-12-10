@@ -47,6 +47,15 @@ def setup_commands(app):
         db.session.commit()
         print(f"{user.email} ya es administrador.")
 
+    @app.cli.command("weekly-report")
+    def weekly_report_command():
+        """Prepara la Crónica de la semana de cada nivel (para un cron los lunes)."""
+        from api.routes import build_weekly_report, report_levels
+
+        for level in report_levels():
+            report, is_new = build_weekly_report(level)
+            print(f"{level}: {'creada' if is_new else 'ya existía'}")
+
     @app.cli.command("generate-vapid-keys")
     def generate_vapid_keys():
         """Genera las claves para las notificaciones en el móvil (Web Push)."""

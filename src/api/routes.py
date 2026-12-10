@@ -21,6 +21,7 @@ from api.models import (
     OpenMatchWaitlist,
     PushSubscription,
     Notification,
+    WeeklyReport,
     SeasonRegistration,
     MIN_MATCHES_TO_RANK,
     SEASON_PRICE_CENTS,
@@ -2584,3 +2585,111 @@ def push_unsubscribe():
         db.session.commit()
 
     return jsonify({"msg": "Notificaciones desactivadas en este dispositivo"}), 200
+
+
+# =========================
+# LA CRÓNICA DE LA SEMANA
+# =========================
+
+# Niveles con crónica (no el de "No lo sé").
+def report_levels():
+    return [level for level in VALID_LEVELS if not level.startswith("No lo sé")]
+
+
+def build_weekly_report(level):
+    """Devuelve (y crea la primera vez) la crónica de la última semana completa del nivel."""
+    import json
+
+    from api.weekly import compute_week, last_week_bounds, write_report_text
+
+    start, end = last_week_bounds(get_local_match_now())
+
+    report = WeeklyReport.query.filter_by(level=level, week_start=start.date()).first()
+    if report:
+        return report, False
+
+    season = get_or_create_active_season()
+    paid_ids = get_paid_profile_ids(season.id)
+    profiles = {
+        profile.id: (profile.user.nickname if profile.user and profile.user.nickname else "Jugador")
+        for profile in PlayerProfile.query.filter_by(status="approved", level=level).all()
+        if profile.id in paid_ids
+    }
+
+    season_matches = Match.query.filter(
+        Match.status == "confirmed",
+        Match.season_id == season.id,
+        Match.level == level,
+    ).all()
+
+    names = {
+        profile.id: (profile.user.nickname if profile.user and profile.user.nickname else "Jugador")
+        for profile in PlayerProfile.query.filter_by(level=level).all()
+    }
+    stats = compute_week(level, season_matches, profiles, start, end, names)
+    content = write_report_text(stats)
+
+    report = WeeklyReport(
+        season_id=season.id,
+        level=level,
+        week_start=start.date(),
+        stats_json=json.dumps(stats, ensure_ascii=False),
+        content_json=json.dumps(content, ensure_ascii=False),
+    )
+    db.session.add(report)
+
+    # Aviso (y notificación en el móvil) a los jugadores del nivel, solo si hubo partidos.
+    if stats["matches"] > 0:
+        for profile_id in profiles:
+            profile = PlayerProfile.query.get(profile_id)
+            if profile and profile.user_id:
+                create_notification(
+                    user_id=profile.user_id,
+                    title="Ya está la Crónica de la semana",
+                    message=content.get("titular") or "MVP, el cohete y el Premio Botellín de tu nivel.",
+                    notification_type="weekly_report",
+                )
+
+    db.session.commit()
+    return report, True
+
+
+@api.route("/weekly-report", methods=["GET"])
+@jwt_required
+def get_weekly_report():
+    current_user = get_current_user()
+    profile = get_current_profile()
+
+    level = request.args.get("level") or (profile.level if profile else None)
+
+    if not level or level not in report_levels():
+        return jsonify({"msg": "Elige un nivel"}), 400
+
+    if not current_user.is_admin and (not profile or profile.status != "approved"):
+        return jsonify({"msg": "Tu perfil todavía no está aprobado"}), 403
+
+    try:
+        report, _ = build_weekly_report(level)
+    except Exception as error:
+        db.session.rollback()
+        print(f"[crónica] Error: {error}")
+        return jsonify({"msg": "No se pudo preparar la crónica. Inténtalo en un rato."}), 500
+
+    return jsonify({"report": report.serialize(), "levels": report_levels()}), 200
+
+
+@api.route("/tasks/weekly-report", methods=["POST"])
+def run_weekly_report_task():
+    """Cron de los lunes: prepara la crónica de cada nivel y avisa a sus jugadores."""
+    secret = os.getenv("CRON_SECRET")
+
+    if not secret or request.headers.get("X-Cron-Secret") != secret:
+        return jsonify({"msg": "No autorizado"}), 401
+
+    created = []
+    for level in report_levels():
+        report, is_new = build_weekly_report(level)
+        if is_new:
+            created.append(level)
+
+    return jsonify({"msg": "Crónicas revisadas", "created": created}), 200

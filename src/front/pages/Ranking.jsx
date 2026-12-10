@@ -194,6 +194,27 @@ export const Ranking = () => {
           </label>
         )}
       </header>
+      {!isHistoricalSeason && (
+        <Link to="/cronica" className="cr-banner">
+          <span className="cr-banner-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22">
+              <path
+                d="M4 5h12v14H6a2 2 0 0 1-2-2zM16 9h4v8a2 2 0 0 1-2 2M7 9h6M7 13h6M7 16h4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+          <span className="cr-banner-text">
+            <strong>{t.cronica.bannerTitle}</strong>
+            <small>{t.cronica.bannerText}</small>
+          </span>
+          <span aria-hidden="true">›</span>
+        </Link>
+      )}
       {myProfile?.level && LEVEL_VALUES.includes(myProfile.level) ? (
         // Jugador: su nivel directamente y el resto de niveles como opción. Sin "Todos":
         // los porcentajes de niveles distintos no se pueden comparar (el admin sí lo tiene).

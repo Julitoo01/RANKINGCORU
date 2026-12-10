@@ -9,6 +9,7 @@ import { Home } from "./pages/Home";
 import { Register } from "./pages/Register";
 import { Login } from "./pages/Login";
 import { Ranking } from "./pages/Ranking";
+import { Cronica } from "./pages/Cronica";
 import { Matches } from "./pages/Matches";
 import { UploadResult } from "./pages/UploadResult";
 import { Rules } from "./pages/Rules";
@@ -78,6 +79,14 @@ export const router = createBrowserRouter(
         element={
           <ProtectedRoute>
             <Ranking />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="cronica"
+        element={
+          <ProtectedRoute>
+            <Cronica />
           </ProtectedRoute>
         }
       />

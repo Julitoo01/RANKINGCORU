@@ -32,6 +32,7 @@
 - **Avisos** dentro de la web, con historial y opción de marcar todos como leídos. También se mandan por **email** si el jugador no los desactiva.
 - **Notificaciones en el móvil** (Web Push): cada jugador las activa en Yo → Cuenta. Funcionan en Android y en iPhone con la web instalada como app (iOS 16.4+).
 - **Lista de espera**: en los partidos completos te puedes apuntar en reserva. Si alguien se sale entra el primero de la lista automáticamente (y se le avisa). Con alguien en lista de espera puedes salirte aunque falten menos de 24 horas; si no hay nadie, el partido vuelve a quedar abierto.
+- **La Crónica de la semana**: cada lunes, un resumen con humor de cada nivel: el que más puestos sube («El cohete»), el MVP, el «Premio Botellín» al que peor semana ha tenido y los resultados más destacados. La escribe Claude si hay `ANTHROPIC_API_KEY`. Se genera la primera vez que alguien la abre, o con un cron los lunes (`POST /api/tasks/weekly-report` o `flask weekly-report`), que además avisa a los jugadores.
 - **Recordatorio para subir el resultado**: al terminar la hora de un partido completo sin resultado, se avisa (en la web y por email) solo a sus 4 jugadores, una vez. Se comprueba al usar la web y, para que llegue a su hora aunque nadie entre, con un cron cada 15 minutos: `flask send-result-reminders` o `POST /api/tasks/result-reminders` con la cabecera `X-Cron-Secret` (gratis con cron-job.org).
 - Interfaz en **español e inglés**.
 
@@ -122,6 +123,7 @@ npm run start                 # web en http://localhost:3000
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Opcional | Activan los avisos por email |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Opcional | Activan las notificaciones en el móvil. Se generan con `flask generate-vapid-keys` |
 | `ADMIN_EMAILS` | Recomendada | Emails de los administradores, separados por comas. También: `flask make-admin email` |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Opcional | La Crónica de la semana escrita con IA (sin clave, frases preparadas) |
 | `CRON_SECRET` | Opcional | Clave para `POST /api/tasks/result-reminders` (cron que avisa de subir el resultado a su hora) |
 
 ---
