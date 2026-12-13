@@ -31,6 +31,7 @@ URL_BY_TYPE = {
     "match_validated": "/ranking",
     "registration_paid": "/profile",
     "weekly_report": "/cronica",
+    "season_wrapped": "/temporada",
 }
 
 

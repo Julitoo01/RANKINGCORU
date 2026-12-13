@@ -10,17 +10,12 @@ Los datos se calculan aquí; el texto lo escribe Claude si hay ANTHROPIC_API_KEY
 Sin clave (o si la API falla) se usan frases con humor ya preparadas.
 """
 import json
-import os
 import random
-import re
-import urllib.request
 from datetime import datetime, timedelta
 
 from api.models import MIN_MATCHES_TO_RANK
+from api.ai import ask_claude_json
 from api.score import analyze_score
-
-ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
-DEFAULT_MODEL = "claude-sonnet-5-5"
 
 
 # ---------- Semana ----------
@@ -191,33 +186,11 @@ Datos de la semana:
 
 
 def _call_claude(stats):
-    key = os.getenv("ANTHROPIC_API_KEY")
-    if not key:
-        return None
-    body = json.dumps({
-        "model": os.getenv("ANTHROPIC_MODEL") or DEFAULT_MODEL,
-        "max_tokens": 900,
-        "messages": [{"role": "user", "content": PROMPT.format(
-            level=stats["level"], data=json.dumps(stats, ensure_ascii=False))}],
-    }).encode()
-    request = urllib.request.Request(ANTHROPIC_URL, data=body, method="POST", headers={
-        "x-api-key": key,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    })
-    try:
-        with urllib.request.urlopen(request, timeout=40) as response:
-            data = json.loads(response.read().decode())
-        text = "".join(part.get("text", "") for part in data.get("content", []))
-        text = re.sub(r"^```(json)?|```$", "", text.strip(), flags=re.M).strip()
-        content = json.loads(text)
-        needed = {"titular", "cohete", "mvp", "botellin", "resultados", "cierre"}
-        if not needed.issubset(content):
-            return None
-        return content
-    except Exception as error:  # nunca debe romper la crónica
-        print(f"[crónica] Claude no respondió bien, se usan las frases preparadas: {error}")
-        return None
+    return ask_claude_json(
+        PROMPT.format(level=stats["level"], data=json.dumps(stats, ensure_ascii=False)),
+        {"titular", "cohete", "mvp", "botellin", "resultados", "cierre"},
+        tag="crónica",
+    )
 
 
 def _pick(options, seed):

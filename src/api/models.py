@@ -645,6 +645,25 @@ class WeeklyReport(db.Model):
         }
 
 
+class PlayerInsight(db.Model):
+    """Texto de IA de un jugador en una temporada: «coach» (perfil) o «wrapped» (tarjeta).
+    Se rehace solo cuando cambia su número de partidos."""
+
+    __tablename__ = "player_insights"
+    __table_args__ = (
+        db.UniqueConstraint("profile_id", "season_id", "kind", name="uq_player_insight"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    profile_id = db.Column(db.Integer, db.ForeignKey("player_profiles.id"), nullable=False)
+    season_id = db.Column(db.Integer, db.ForeignKey("seasons.id"), nullable=False)
+    kind = db.Column(db.String(20), nullable=False)
+    matches_count = db.Column(db.Integer, nullable=False, default=0)
+    stats_json = db.Column(db.Text, nullable=False)
+    content_json = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
 class Notification(db.Model):
     __tablename__ = "notifications"
 

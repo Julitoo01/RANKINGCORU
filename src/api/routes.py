@@ -22,6 +22,7 @@ from api.models import (
     PushSubscription,
     Notification,
     WeeklyReport,
+    PlayerInsight,
     SeasonRegistration,
     MIN_MATCHES_TO_RANK,
     SEASON_PRICE_CENTS,
@@ -2286,6 +2287,18 @@ def admin_close_current_season():
     )
 
     db.session.add(new_season)
+
+    # Aviso a cada jugador que ha jugado: ya tiene su tarjeta de la temporada.
+    for snapshot in SeasonRankingSnapshot.query.filter_by(season_id=active_season.id).all():
+        player = PlayerProfile.query.get(snapshot.profile_id)
+        if snapshot.matches_played and player and player.user_id:
+            create_notification(
+                user_id=player.user_id,
+                title=f"Tu {active_season.name} en una tarjeta",
+                message="Tu título de la temporada, tus números y tu mejor partido. Para presumir.",
+                notification_type="season_wrapped",
+            )
+
     db.session.commit()
 
     reset_current_ranking_stats()
@@ -2693,3 +2706,177 @@ def run_weekly_report_task():
             created.append(level)
 
     return jsonify({"msg": "Crónicas revisadas", "created": created}), 200
+
+
+# =========================
+# IA DEL JUGADOR: ENTRENADOR Y RESUMEN DE TEMPORADA
+# =========================
+
+def player_season_matches(profile_id, season_id):
+    return Match.query.filter(
+        Match.status == "confirmed",
+        Match.season_id == season_id,
+        or_(
+            Match.team_a_player_1_id == profile_id,
+            Match.team_a_player_2_id == profile_id,
+            Match.team_b_player_1_id == profile_id,
+            Match.team_b_player_2_id == profile_id,
+        ),
+    ).all()
+
+
+def nickname_map(matches):
+    ids = set()
+    for m in matches:
+        ids.update([m.team_a_player_1_id, m.team_a_player_2_id, m.team_b_player_1_id, m.team_b_player_2_id])
+    ids.discard(None)
+    if not ids:
+        return {}
+    return {
+        p.id: (p.user.nickname if p.user and p.user.nickname else "Jugador")
+        for p in PlayerProfile.query.filter(PlayerProfile.id.in_(ids)).all()
+    }
+
+
+def get_player_insight(profile, season, kind, build):
+    """Devuelve (stats, content) guardados; los rehace si el jugador ha jugado más partidos."""
+    import json
+
+    matches = player_season_matches(profile.id, season.id)
+    insight = PlayerInsight.query.filter_by(profile_id=profile.id, season_id=season.id, kind=kind).first()
+    if insight and insight.matches_count == len(matches):
+        return json.loads(insight.stats_json), json.loads(insight.content_json)
+
+    stats, content = build(matches)
+    if insight is None:
+        insight = PlayerInsight(profile_id=profile.id, season_id=season.id, kind=kind)
+        db.session.add(insight)
+    insight.matches_count = len(matches)
+    insight.stats_json = json.dumps(stats, ensure_ascii=False)
+    insight.content_json = json.dumps(content, ensure_ascii=False)
+    insight.created_at = datetime.utcnow()
+    db.session.commit()
+    return stats, content
+
+
+def season_position(profile, season):
+    """Posición en su nivel: la final si la temporada está cerrada, la actual si no."""
+    if season.is_closed:
+        snap = SeasonRankingSnapshot.query.filter_by(season_id=season.id, profile_id=profile.id).first()
+        if not snap:
+            return None, None, profile.level
+        total = SeasonRankingSnapshot.query.filter_by(season_id=season.id, level=snap.level).count()
+        return _level_position(season, snap), total, snap.level
+
+    recalculate_ranking_internal(season.id)
+    paid_ids = get_paid_profile_ids(season.id)
+    same_level = sort_ranking([
+        p for p in PlayerProfile.query.filter_by(status="approved", level=profile.level).all()
+        if p.id in paid_ids and p.is_ranked()
+    ])
+    position = next((i for i, p in enumerate(same_level, start=1) if p.id == profile.id), None)
+    return position, len(same_level), profile.level
+
+
+def _level_position(season, snap):
+    """Las fotos de fin de temporada guardan la posición general: se pasa a la de su nivel."""
+    above = SeasonRankingSnapshot.query.filter(
+        SeasonRankingSnapshot.season_id == season.id,
+        SeasonRankingSnapshot.level == snap.level,
+        SeasonRankingSnapshot.final_position < snap.final_position,
+    ).count()
+    return above + 1
+
+
+def require_player():
+    profile = get_current_profile()
+    if not profile or profile.status != "approved":
+        return None, (jsonify({"msg": "Tu perfil todavía no está aprobado"}), 403)
+    return profile, None
+
+
+@api.route("/me/coach", methods=["GET"])
+@jwt_required
+def get_my_coach():
+    from api.insights import MIN_MATCHES_FOR_COACH, coach_text, player_stats
+
+    profile, error = require_player()
+    if error:
+        return error
+
+    season = assign_old_matches_to_active_season()
+    played = len(player_season_matches(profile.id, season.id))
+    if played < MIN_MATCHES_FOR_COACH:
+        return jsonify({"enough": False, "played": played, "needed": MIN_MATCHES_FOR_COACH}), 200
+
+    def build(matches):
+        stats = player_stats(profile.id, matches, nickname_map(matches))
+        return stats, coach_text(stats, f"{profile.id}-{season.id}-{len(matches)}")
+
+    try:
+        stats, content = get_player_insight(profile, season, "coach", build)
+    except Exception as err:
+        db.session.rollback()
+        print(f"[entrenador] Error: {err}")
+        return jsonify({"msg": "El míster está en el vestuario. Inténtalo en un rato."}), 500
+
+    return jsonify({"enough": True, "played": played, "stats": stats, "content": content}), 200
+
+
+@api.route("/me/wrapped", methods=["GET"])
+@jwt_required
+def get_my_wrapped():
+    from api.insights import player_stats, season_title, wrapped_text
+
+    profile, error = require_player()
+    if error:
+        return error
+
+    active = assign_old_matches_to_active_season()
+    seasons = [
+        s for s in Season.query.order_by(Season.start_date.desc()).all()
+        if player_season_matches(profile.id, s.id)
+    ]
+    options = [{"id": s.id, "name": s.name, "is_closed": bool(s.is_closed)} for s in seasons]
+
+    season_id = request.args.get("season_id", type=int)
+    season = next((s for s in seasons if s.id == season_id), None)
+    if season is None:
+        # Por defecto, la última temporada cerrada en la que jugó; si no hay, la actual.
+        season = next((s for s in seasons if s.is_closed), None) or next(iter(seasons), None)
+    if season is None:
+        return jsonify({"seasons": [], "wrapped": None}), 200
+
+    position, total, level = season_position(profile, season)
+
+    def build(matches):
+        stats = player_stats(profile.id, matches, nickname_map(matches))
+        title = season_title(stats)
+        content = wrapped_text(
+            {**stats, "position": position, "total_in_level": total, "level": level},
+            title, season.name, f"{profile.id}-{season.id}-{len(matches)}",
+            ongoing=not season.is_closed,
+        )
+        content["title"] = title
+        return stats, content
+
+    try:
+        stats, content = get_player_insight(profile, season, "wrapped", build)
+    except Exception as err:
+        db.session.rollback()
+        print(f"[temporada] Error: {err}")
+        return jsonify({"msg": "No se pudo preparar tu tarjeta. Inténtalo en un rato."}), 500
+
+    return jsonify({
+        "seasons": options,
+        "wrapped": {
+            "season": {"id": season.id, "name": season.name, "is_closed": bool(season.is_closed),
+                       "is_active": season.id == active.id},
+            "nickname": stats["name"],
+            "level": level,
+            "position": position,
+            "total": total,
+            "stats": stats,
+            "content": content,
+        },
+    }), 200

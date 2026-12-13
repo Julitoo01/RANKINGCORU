@@ -10,6 +10,7 @@ import { Register } from "./pages/Register";
 import { Login } from "./pages/Login";
 import { Ranking } from "./pages/Ranking";
 import { Cronica } from "./pages/Cronica";
+import { Temporada } from "./pages/Temporada";
 import { Matches } from "./pages/Matches";
 import { UploadResult } from "./pages/UploadResult";
 import { Rules } from "./pages/Rules";
@@ -87,6 +88,14 @@ export const router = createBrowserRouter(
         element={
           <ProtectedRoute>
             <Cronica />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="temporada"
+        element={
+          <ProtectedRoute>
+            <Temporada />
           </ProtectedRoute>
         }
       />

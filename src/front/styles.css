@@ -11446,3 +11446,268 @@ a.pl-slot:hover {
     text-align: center;
   }
 }
+
+/* =========================================================
+   TU ENTRENADOR (perfil) Y TU TEMPORADA (tarjeta)
+   ========================================================= */
+.co-card {
+  margin: 16px 0 12px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+
+.co-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.co-head h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--navy-2);
+}
+
+.co-head small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.co-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--navy);
+  color: #d7f34a;
+}
+
+.co-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.co-titular {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.3;
+  color: var(--navy);
+}
+
+.co-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.co-row {
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+}
+
+.co-row span {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.co-row p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.co-row.is-good { border-color: var(--green); }
+.co-row.is-good span { color: var(--green); }
+.co-row.is-warn { border-color: #e0a100; }
+.co-row.is-warn span { color: var(--yellow); }
+.co-row.is-blue { border-color: var(--blue-2); }
+.co-row.is-blue span { color: var(--blue); }
+.co-row.is-bad { border-color: var(--red); }
+.co-row.is-bad span { color: var(--red); }
+
+.co-tip {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft-blue);
+}
+
+.co-tip strong {
+  font-size: 12px;
+  color: var(--blue);
+}
+
+.co-tip p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.co-wrapped-link {
+  margin-bottom: 18px;
+}
+
+.wr-page {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wr-select {
+  max-width: 55%;
+}
+
+.wr-card {
+  position: relative;
+  overflow: hidden;
+  padding: 26px 22px 24px;
+  border-radius: 28px;
+  background: var(--navy);
+  color: var(--white);
+  box-shadow: var(--shadow-strong);
+}
+
+.wr-card::before {
+  content: "";
+  position: absolute;
+  top: -70px;
+  right: -60px;
+  width: 210px;
+  height: 210px;
+  border-radius: 50%;
+  background: rgba(215, 243, 74, 0.09);
+}
+
+.wr-brand {
+  position: relative;
+  color: #d7f34a;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.wr-brand em {
+  font-style: normal;
+  color: #c9d6ee;
+}
+
+.wr-name {
+  position: relative;
+  margin: 10px 0 14px;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: var(--white);
+  overflow-wrap: anywhere;
+}
+
+.wr-label {
+  color: #c9d6ee;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.wr-title {
+  margin: 2px 0 2px;
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #d7f34a;
+}
+
+.wr-why {
+  margin: 0 0 18px;
+  color: #c9d6ee;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.wr-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.wr-stat {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+}
+
+.wr-stat strong {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.wr-stat span {
+  color: #c9d6ee;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.wr-text {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #eef3fb;
+}
+
+.wr-moment {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(215, 243, 74, 0.1);
+  border-left: 3px solid #d7f34a;
+}
+
+.wr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+
+.wr-chips span {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #c9d6ee;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.wr-chips strong {
+  color: var(--white);
+}
+
+.wr-close {
+  margin: 4px 0 0;
+  color: #c9d6ee;
+  font-size: 14px;
+  font-style: italic;
+}

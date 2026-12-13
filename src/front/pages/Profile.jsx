@@ -4,6 +4,7 @@ import { authFetch } from "../utils/authFetch";
 import { translations } from "../i18n/translations";
 import { MatchScoreCard } from "../components/MatchScoreCard";
 import { SeasonSummary, SideStats, getLevelText as levelText } from "../components/SeasonSummary";
+import { CoachCard } from "../components/CoachCard";
 import { SeasonRegistrationCard } from "../components/SeasonRegistrationCard";
 import { InstallAppRow } from "../components/InstallApp";
 import { PushToggleRow } from "../components/PushToggle";
@@ -553,6 +554,9 @@ export const Profile = () => {
               t={t}
             />
             <SideStats matches={myMatches} profileId={profile?.id} t={t} />
+            {!matchesLoading && myMatches.length > 0 && (
+              <CoachCard t={t.coach} matchesCount={myMatches.length} />
+            )}
             {matchesLoading && <Skeleton variant="cards" count={2} label={t.profile.loadingMatches} />}
             {!matchesLoading && myMatches.length === 0 && (
               <EmptyState icon="ball" title={t.profile.noMatchesTitle} text={t.profile.noMatchesText}>
