@@ -56,7 +56,8 @@ export const Login = () => {
         localStorage.setItem("profile", JSON.stringify(data.user.profile));
       }
 
-      navigate("/profile");
+      // Los administradores entran directamente al panel de administración.
+      navigate(data.user?.is_admin ? "/admin" : "/profile");
     } catch (error) {
       console.error(error);
       setError(error.message || "Error al iniciar sesión");
