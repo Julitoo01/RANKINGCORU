@@ -9635,6 +9635,39 @@ a.pl-slot:hover {
   overflow: hidden;
 }
 
+/* Inscripciones separadas por nivel */
+.ar-levels {
+  margin-bottom: 10px;
+}
+
+.ar-level-count {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  opacity: 0.75;
+}
+
+.ar-group + .ar-group {
+  margin-top: 18px;
+}
+
+.ar-group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 4px 8px;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--navy-2);
+}
+
+.ar-group-title small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
 .ar-row {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;

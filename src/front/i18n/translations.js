@@ -452,6 +452,10 @@ export const translations = {
         "Aquí verás los partidos nuevos de tu nivel, cuándo se completa un partido y los resultados que tienes que validar.",
     },
     adminRegistrations: {
+      allLevels: "Todos los niveles",
+      levelLabel: "Nivel",
+      noLevel: "Sin nivel",
+      groupPaid: "{paid} de {total} pagados",
       backToAdmin: "Panel admin",
       title: "Inscripciones",
       fee: "Cuota {price}",
@@ -1841,6 +1845,10 @@ export const translations = {
         "Here you will see new matches at your level, when a match is complete and results you need to confirm.",
     },
     adminRegistrations: {
+      allLevels: "All levels",
+      levelLabel: "Level",
+      noLevel: "No level",
+      groupPaid: "{paid} of {total} paid",
       backToAdmin: "Admin panel",
       title: "Registrations",
       fee: "Fee {price}",

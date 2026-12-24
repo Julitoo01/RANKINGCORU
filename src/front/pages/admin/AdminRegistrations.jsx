@@ -5,6 +5,21 @@ import { translations } from "../../i18n/translations";
 import { formatEuros } from "../../components/SeasonRegistrationCard";
 import { getLevelText } from "../../components/SeasonSummary";
 
+const LEVEL_ORDER = ["Iniciación", "Bronce", "Plata", "Oro", "Diamante"];
+const NO_LEVEL = "__none__";
+const levelOf = (row) => (LEVEL_ORDER.includes(row.player?.level) ? row.player.level : NO_LEVEL);
+
+const summarize = (list) => {
+  const paid = list.filter((row) => row.status === "paid");
+  return {
+    players: list.length,
+    paid: paid.length,
+    pending: list.filter((row) => row.status === "pending").length,
+    unregistered: list.filter((row) => row.status === "none").length,
+    collected_cents: paid.reduce((sum, row) => sum + (row.registration?.amount_cents || 0), 0),
+  };
+};
+
 export const AdminRegistrations = () => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
   const [language, setLanguage] = useState(localStorage.getItem("language") || "es");
@@ -15,6 +30,7 @@ export const AdminRegistrations = () => {
   const [seasonId, setSeasonId] = useState("");
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState("todo");
+  const [level, setLevel] = useState("");
   const [search, setSearch] = useState("");
   const [methods, setMethods] = useState({});
   const [busyId, setBusyId] = useState(null);
@@ -91,9 +107,29 @@ export const AdminRegistrations = () => {
     });
   };
 
+  const allRows = data?.rows || [];
+  const levelRows = useMemo(
+    () => (level ? allRows.filter((row) => levelOf(row) === level) : allRows),
+    [data, level],
+  );
+  const levelTabs = useMemo(() => {
+    const present = [...LEVEL_ORDER, NO_LEVEL].filter((value) =>
+      allRows.some((row) => levelOf(row) === value),
+    );
+    return present.map((value) => {
+      const list = allRows.filter((row) => levelOf(row) === value);
+      return {
+        value,
+        label: value === NO_LEVEL ? ta.noLevel : getLevelText(t, value),
+        paid: list.filter((row) => row.status === "paid").length,
+        total: list.length,
+      };
+    });
+  }, [data, language]);
+
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return (data?.rows || []).filter((row) => {
+    return levelRows.filter((row) => {
       if (filter !== "todo" && row.status !== filter) return false;
       if (!term) return true;
       const player = row.player || {};
@@ -101,8 +137,16 @@ export const AdminRegistrations = () => {
         .filter(Boolean)
         .some((value) => value.toLowerCase().includes(term));
     });
-  }, [data, filter, search]);
-  const totals = data?.totals || {};
+  }, [levelRows, filter, search]);
+
+  // Con «Todos los niveles» la lista sale separada por niveles para no mezclar jugadores.
+  const groups = useMemo(() => {
+    if (level) return [{ value: level, rows }];
+    return [...LEVEL_ORDER, NO_LEVEL]
+      .map((value) => ({ value, rows: rows.filter((row) => levelOf(row) === value) }))
+      .filter((group) => group.rows.length > 0);
+  }, [rows, level]);
+  const totals = level ? summarize(levelRows) : data?.totals || {};
   const isClosedSeason = data?.season?.is_closed === true;
   const filters = [
     { value: "todo", label: ta.filterAll, count: totals.players },
@@ -178,6 +222,34 @@ export const AdminRegistrations = () => {
       )}
       {message && <div className="success-message">{message}</div>}
       {error && <div className="error-message">{error}</div>}
+      {levelTabs.length > 1 && (
+        <div className="rk-levels ar-levels" role="tablist" aria-label={ta.levelLabel}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={level === ""}
+            className={`rk-chip ${level === "" ? "active" : ""}`}
+            onClick={() => setLevel("")}
+          >
+            {ta.allLevels}
+          </button>
+          {levelTabs.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={level === item.value}
+              className={`rk-chip ${level === item.value ? "active" : ""}`}
+              onClick={() => setLevel(item.value)}
+            >
+              {item.label}
+              <span className="ar-level-count">
+                {item.paid}/{item.total}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="ar-toolbar">
         <div className="rk-levels" role="tablist" aria-label={ta.filterLabel}>
           {filters.map((item) => (
@@ -209,9 +281,21 @@ export const AdminRegistrations = () => {
           <strong>{ta.empty}</strong>
         </div>
       )}
-      {!loading && rows.length > 0 && (
+      {!loading &&
+        groups.map((group) => {
+          const groupSummary = summarize(group.rows);
+          return (
+            <div key={group.value} className="ar-group">
+              <h2 className="ar-group-title">
+                <span>{group.value === NO_LEVEL ? ta.noLevel : getLevelText(t, group.value)}</span>
+                <small>
+                  {ta.groupPaid
+                    .replace("{paid}", groupSummary.paid)
+                    .replace("{total}", groupSummary.players)}
+                </small>
+              </h2>
         <div className="ar-list">
-          {rows.map((row) => {
+          {group.rows.map((row) => {
             const player = row.player || {};
             const registration = row.registration;
             const busy = busyId === player.id;
@@ -228,14 +312,8 @@ export const AdminRegistrations = () => {
                   </span>
                   <span className="ar-name">
                     <strong>{player.nickname}</strong>
-                    <small>
-                      {[
-                        `${player.name || ""} ${player.last_name || ""}`.trim(),
-                        getLevelText(t, player.level),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </small>
+                    {/* El nivel ya sale en el título de cada grupo */}
+                    <small>{`${player.name || ""} ${player.last_name || ""}`.trim()}</small>
                   </span>
                 </div>
                 <div className="ar-status">
@@ -320,7 +398,9 @@ export const AdminRegistrations = () => {
             );
           })}
         </div>
-      )}
+            </div>
+          );
+        })}
     </section>
   );
 };
